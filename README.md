@@ -32,7 +32,7 @@ Install notes:
 
 1. Download the APK on your phone and tap it. Android will ask you to allow installing
    from your browser or file manager; allow it for that app only.
-2. The first launch copies the bundled models into private app storage (about 850 MB),
+2. The first launch copies the bundled models into private app storage (about 850 MiB),
    showing a progress bar. After that, launches are quick.
 3. Android 9+ is required. This APK is built for 64-bit ARM phones only (almost all
    phones from the last several years). It will not install on x86 emulators.
@@ -256,13 +256,13 @@ Prerequisites:
 git clone https://github.com/nick3022226-stack/visage-remix.git
 cd visage-remix
 bash scripts/setup_llama.sh     # clones llama.cpp at the pinned commit into third_party/
-bash scripts/fetch_models.sh    # downloads + SHA-256 checks the 3 GGUF files (~850 MB)
+bash scripts/fetch_models.sh    # downloads + SHA-256 checks the 3 GGUF files (~850 MiB)
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk` (about 870 MB,
+The APK is written to `app/build/outputs/apk/release/app-release.apk` (about 897 MiB / 940 MB,
 since it contains the models uncompressed for fast first-run copying).
 
 Optional host validation of the native engine (the same C++ core used on Android):
@@ -296,14 +296,14 @@ artifact, and attaches it to the GitHub Release when a `v*` tag is pushed.
 - **Speech engines vary.** Voice input and TTS use whatever engines are installed on the
   phone. Some phones lack an offline recognizer or a good offline TTS voice; Visage
   detects this and falls back to typing or shows a clear message.
-- **APK size.** ~870 MB because both models and the vision projector are bundled. The
+- **APK size.** ~897 MiB (940 MB) because both models and the vision projector are bundled. The
   upside is that no download is needed on first run and the app is fully local from the
   start.
 - **arm64-v8a only.** 32-bit and x86 devices are not supported.
 - **Debug signing.** The v2.0.0 release APK is signed with a debug key for easy
   sideloading; a future release may require reinstalling if a dedicated release key is
   introduced.
-- **First launch copies models.** Expect a one-time copy of ~850 MB (usually 10–40 s
+- **First launch copies models.** Expect a one-time copy of ~850 MiB (usually 10–40 s
   depending on storage speed) with a progress bar.
 
 ## License
