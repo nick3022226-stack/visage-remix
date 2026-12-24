@@ -1,0 +1,36 @@
+# Gradle / Android build outputs
+.gradle/
+.kotlin/
+build/
+app/build/
+app/.cxx/
+app/release/
+*.apk
+*.aab
+*.ap_
+*.dex
+local.properties
+
+# Native llama.cpp checkout (fetched by scripts/setup_llama.sh)
+third_party/llama.cpp
+
+# Large model weights (fetched by scripts/fetch_models.sh)
+app/src/main/assets/models/*.gguf
+
+# Host validation harness
+build-host/
+build-*.log
+BUILD_NOTES.md
+
+# IDE
+.idea/
+*.iml
+.DS_Store
+captures/
+.externalNativeBuild/
+.cxx/
+
+# Signing material
+*.keystore
+*.jks
+keystore.properties
