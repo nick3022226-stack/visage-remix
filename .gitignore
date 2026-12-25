@@ -13,6 +13,7 @@ local.properties
 
 # Native llama.cpp checkout (fetched by scripts/setup_llama.sh)
 third_party/llama.cpp
+third_party/codec.cpp
 
 # Large model weights (fetched by scripts/fetch_models.sh)
 app/src/main/assets/models/*.gguf

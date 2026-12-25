@@ -38,6 +38,7 @@ data class VisageSettings(
     val sfxEnabled: Boolean = true,
     val handsFree: Boolean = true,
     val droidVoice: Boolean = false,
+    val useChatterboxTts: Boolean = false,
     val useFahrenheit: Boolean = false,
     val cityOverride: String? = null
 )
@@ -113,6 +114,10 @@ data class UiState(
     val visionLoading: Boolean = false,
     val engineDiagnostic: String? = null,
     val ttsAvailable: Boolean = true,
+    val ttsModelInstalled: Boolean = false,
+    val ttsModelDownloading: Boolean = false,
+    val ttsModelProgress: Float = 0f,
+    val ttsModelStatus: String? = null,
     val speechAvailable: Boolean = true,
     val lastUserWasVoice: Boolean = false,
     val isAutoListening: Boolean = false,

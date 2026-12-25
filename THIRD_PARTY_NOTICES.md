@@ -11,6 +11,22 @@ their own licenses.
 - License: MIT — full text in [`licenses/llama.cpp-LICENSE`](licenses/llama.cpp-LICENSE)
 - Usage: on-device LLM and multimodal inference, compiled into `libvisage_llm.so`.
 
+## codec.cpp
+
+- Project: https://github.com/mybigday/codec.cpp
+- Pinned revision: `c82abc2498bd5931289e6719548310032887c647`
+- License: MIT — full text in [`licenses/codec.cpp-LICENSE`](licenses/codec.cpp-LICENSE)
+- Usage: optional Chatterbox local TTS runtime, built separately from Visage's llama.cpp
+  stack into `libvisage_chatterbox.so`.
+
+## Chatterbox Multilingual TTS GGUF
+
+- Model card and weights: https://huggingface.co/BricksDisplay/Chatterbox-Multilingual-TTS-GGUF
+- Backbone: `chatterbox-mtl-f32.gguf`; matching codec: `codec-f32.gguf`.
+- License: MIT, as specified by the model card.
+- Usage: optional offline neural speech synthesis. The two model files are downloaded
+  separately on request and checked against pinned sizes and SHA-256 digests.
+
 ## Qwen2.5-0.5B-Instruct (GGUF, Q4_K_M)
 
 - Model: https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF

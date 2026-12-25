@@ -7,6 +7,7 @@ package com.nixpix.visage.engine
 object NativeEngine {
     init {
         System.loadLibrary("visage_llm")
+        System.loadLibrary("visage_chatterbox")
     }
 
     external fun nativeInit(verbose: Boolean): Boolean
@@ -24,4 +25,10 @@ object NativeEngine {
     external fun nativeNextVisionToken(): String?
     external fun nativeCancelVision()
     external fun nativeUnloadVision()
+
+    external fun nativeLoadTts(codecPath: String, backbonePath: String, nThreads: Int): String
+    external fun nativeSynthesizeTts(text: String): FloatArray?
+    external fun nativeTtsSampleRate(): Int
+    external fun nativeTtsLastError(): String
+    external fun nativeUnloadTts()
 }

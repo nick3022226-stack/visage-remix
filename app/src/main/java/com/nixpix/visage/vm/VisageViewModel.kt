@@ -27,6 +27,7 @@ import com.nixpix.visage.model.VisageSettings
 import com.nixpix.visage.model.WeatherData
 import com.nixpix.visage.util.CommandParser
 import com.nixpix.visage.util.ImageUtils
+import com.nixpix.visage.voice.ChatterboxModelStore
 import com.nixpix.visage.voice.SpeechEngine
 import com.nixpix.visage.voice.VoiceRecognizer
 import com.nixpix.visage.weather.WeatherRepository
@@ -63,6 +64,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     private val launcher = AppLauncher(app)
     private val sounds = RobotSounds()
     private val prefs = app.getSharedPreferences("visage_settings", Context.MODE_PRIVATE)
+    private val ttsModels = ChatterboxModelStore(app)
 
     private val _state = MutableStateFlow(UiState())
     val state: StateFlow<UiState> = _state.asStateFlow()
@@ -93,6 +95,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     private var autoListenJob: Job? = null
     private var listenFallbackJob: Job? = null
     private var reactionClearJob: Job? = null
+    private var ttsModelJob: Job? = null
 
     private var activeSpeechId: String? = null
     private var listening = false
@@ -114,10 +117,13 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             settings = loadedSettings,
             messages = loadedMessages,
             weather = cachedWeather,
+            ttsModelInstalled = ttsModels.isInstalled(),
             ttsAvailable = speech.available,
             speechAvailable = isSpeechAvailable()
         )
         speech.setDroidVoice(loadedSettings.droidVoice)
+        speech.setChatterboxEnabled(loadedSettings.useChatterboxTts)
+        _state.update { it.copy(ttsAvailable = speech.available) }
         startBoot()
     }
 
@@ -131,6 +137,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             sfxEnabled = prefs.getBoolean("sfx_enabled", true),
             handsFree = prefs.getBoolean("hands_free", true),
             droidVoice = prefs.getBoolean("droid_voice", false),
+            useChatterboxTts = prefs.getBoolean("chatterbox_tts", false),
             useFahrenheit = prefs.getBoolean("use_fahrenheit", false),
             cityOverride = prefs.getString("city_override", null)?.takeIf { it.isNotBlank() }
         )
@@ -142,6 +149,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             .putBoolean("sfx_enabled", s.sfxEnabled)
             .putBoolean("hands_free", s.handsFree)
             .putBoolean("droid_voice", s.droidVoice)
+            .putBoolean("chatterbox_tts", s.useChatterboxTts)
             .putBoolean("use_fahrenheit", s.useFahrenheit)
             .putString("city_override", s.cityOverride)
             .apply()
@@ -315,6 +323,55 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     fun setDroidVoice(enabled: Boolean) {
         updateSettings { it.copy(droidVoice = enabled) }
         speech.setDroidVoice(enabled)
+    }
+
+    fun setChatterboxTtsEnabled(enabled: Boolean) {
+        if (enabled && !_state.value.ttsModelInstalled) {
+            showBanner("Download the Chatterbox F32 model pair first; system TTS remains available meanwhile.")
+            return
+        }
+        updateSettings { it.copy(useChatterboxTts = enabled) }
+        speech.setChatterboxEnabled(enabled)
+        if (!enabled) speech.stop()
+        _state.update { it.copy(ttsAvailable = speech.available) }
+    }
+
+    fun downloadChatterboxModels() {
+        if (ttsModelJob?.isActive == true) return
+        if (_state.value.ttsModelInstalled) return
+        _state.update { it.copy(ttsModelDownloading = true, ttsModelProgress = 0f, ttsModelStatus = "Checking available storage…") }
+        ttsModelJob = viewModelScope.launch {
+            try {
+                ttsModels.install { status, progress ->
+                    _state.update {
+                        it.copy(ttsModelDownloading = true, ttsModelProgress = progress, ttsModelStatus = status)
+                    }
+                }
+                _state.update {
+                    it.copy(
+                        ttsModelInstalled = true,
+                        ttsModelDownloading = false,
+                        ttsModelProgress = 1f,
+                        ttsModelStatus = "Verified and ready. Speech synthesis now runs offline."
+                    )
+                }
+                speech.refreshModelAvailability()
+                _state.update { it.copy(ttsAvailable = speech.available) }
+            } catch (ce: CancellationException) {
+                _state.update {
+                    it.copy(ttsModelDownloading = false, ttsModelStatus = "Download paused. Retry to resume the partial file.")
+                }
+                throw ce
+            } catch (t: Throwable) {
+                _state.update {
+                    it.copy(ttsModelDownloading = false, ttsModelStatus = t.message ?: "Chatterbox model download failed.")
+                }
+            }
+        }
+    }
+
+    fun cancelChatterboxDownload() {
+        ttsModelJob?.cancel()
     }
 
     fun setUseFahrenheit(fahrenheit: Boolean) {
@@ -1425,6 +1482,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         bootJob?.cancel()
         replyJob?.cancel()
         weatherJob?.cancel()
+        ttsModelJob?.cancel()
         autoListenJob?.cancel()
         reactionJob?.cancel()
         captionJob?.cancel()

@@ -17,29 +17,33 @@ adds glassy controls, a chat dock, and all the animations described below.*
 
 ## Download
 
-- **Latest release (APK):** [Visage v2.0.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/latest)
-- Direct asset: [`Visage-v2.0.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.0.0/Visage-v2.0.0-arm64-v8a.apk)
+- **Latest release (APK):** [Visage v2.1.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/latest)
+- Direct asset: [`Visage-v2.1.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk)
 
 | | |
 |---|---|
 | Package | `com.nixpix.visage` |
-| Version | 2.0.0 (versionCode 2) |
-| Requirements | Android 9+ (API 28), **arm64-v8a** device, ~2 GB free storage |
-| APK size | 940.5 MB (897 MiB) — includes both AI models |
-| SHA-256 | `53c2bb07665762c227f17787e4e0042f73c4a63abae04f5b5a212471fdd6d7e0` |
+| Version | 2.1.0 (versionCode 3) |
+| Requirements | Android 9+ (API 28), **arm64-v8a** device; 2 GB free for the bundled app, about 4 GB to add Chatterbox |
+| APK size | 904 MiB (947,593,074 bytes); includes the bundled chat and vision models |
+| SHA-256 | `983a888900d9ed5731ec23f1e94fdfea1a5a3a38fc8413848b28d1ab72141a33` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk.sha256)); optional Chatterbox weights download separately |
 
 Install notes:
 
 1. Download the APK on your phone and tap it. Android will ask you to allow installing
    from your browser or file manager; allow it for that app only.
-2. The first launch copies the bundled models into private app storage (about 850 MiB),
-   showing a progress bar. After that, launches are quick.
-3. Android 9+ is required. This APK is built for 64-bit ARM phones only (almost all
+2. The first launch copies the bundled chat and vision models into private storage
+   (about 850 MiB), showing a progress bar. After that, launches are quick.
+3. Optional neural TTS is in Settings → Local models. Download the exact Chatterbox F32
+   voice model and its matching codec as separate files (about 3.2 GB total). The app
+   verifies both files before enabling offline speech. Keep Android TTS selected to avoid
+   this large download.
+4. Android 9+ is required. This APK is built for 64-bit ARM phones only (almost all
    phones from the last several years). It will not install on x86 emulators.
-4. The release APK is signed with a standard debug key (fine for direct installation).
+5. The release APK is signed with a standard debug key (fine for direct installation).
    Future builds may need an uninstall/reinstall if the signing key changes.
 
-> **Note:** This is the remastered Visage 2.0, with a new package name. It installs
+> **Note:** This is the remastered Visage 2.1, with a new package name. It installs
 > alongside the older `com.app.visagecompanion` app and does not share its data.
 
 ## What it does
@@ -117,9 +121,14 @@ responsive.
 
 ### TTS and robotic sounds
 
-- Android's on-device TextToSpeech engine speaks every reply. Visage prefers an
+- Android's on-device TextToSpeech engine is the default and fallback. Visage prefers an
   installed offline English voice, and offers a **Droid voice** toggle (lower pitch,
   slightly quicker) for a more synthetic feel.
+- Optional **Chatterbox multilingual TTS F32** generates neural speech locally. Settings
+  downloads the user-specified 2.0 GB backbone and the matching 1.2 GB `codec-f32.gguf`
+  as separate, resumable, SHA-256-verified files. It runs offline after setup and falls
+  back to Android TTS if the model cannot load. F32 requires about 3.2 GB of storage and
+  a high-memory phone; it is not bundled in the APK.
 - All sound effects are synthesized procedurally in Kotlin at 22 kHz — no audio files
   are bundled. There are chirps and warbles for taps, listening start/stop, a looping
   thinking motif, the eureka arpeggio, the hit bonk, the embarrassed wobble, the tickle
@@ -140,9 +149,9 @@ responsive.
   you can also set a city in Settings. Forecasts are cached for offline viewing.
 - Weather replies are generated deterministically from the forecast data — no
   hallucinated temperatures.
-- **This is the one feature that needs the internet.** Chat, vision, voice, TTS, and
-  app-opening all work in airplane mode. Without a network, Visage says the forecast
-  isn't available yet instead of showing an error.
+- Forecast lookups and the optional first-time Chatterbox model download need the
+  internet. Chat, vision, speech recognition, and speech synthesis work offline once
+  their local models or offline phone engines are available.
 
 ### "Open [app]"
 
@@ -175,31 +184,30 @@ screenshot-style face.
 | Text chat | On-device — Qwen2.5-0.5B-Instruct via native llama.cpp | No |
 | Vision | On-device — SmolVLM-500M-Instruct + mmproj via llama.cpp/mtmd | No |
 | Speech recognition | Phone's on-device recognizer when available | Usually no; depends on your phone's engine |
-| Text-to-speech | Phone's TTS engine, offline voice preferred | Usually no; depends on your phone's engine |
+| Text-to-speech | Android TTS or optional local Chatterbox F32 | Chatterbox needs internet only for its first download |
 | Sound effects | Synthesized on-device | No |
 | App launching | Android intents on-device | No |
 | Forecast | Open-Meteo + IP geolocation | **Yes** |
 
-Privacy: no analytics, no ads, no accounts, no chat uploads. Network access is used only
-for Open-Meteo forecast/geocoding requests and approximate-location lookups
-(`ipwho.is`, with `ipapi.co` as fallback). Chat history and settings are stored in the
-app's private storage; model files are excluded from Android cloud backup.
+Privacy: no analytics, no ads, no accounts, no chat uploads. Network access is used for
+Open-Meteo forecast/geocoding requests, approximate-location lookups (`ipwho.is`, with
+`ipapi.co` as fallback), and the user-requested one-time Chatterbox F32 download. Chat
+history, settings, and downloaded models stay in private app storage; model files are
+excluded from Android cloud backup.
 
-## Models bundled in the APK
+## Bundled and optional local models
 
 | Purpose | Model | Quant | Size | License |
 |---|---|---|---|---|
 | Text chat | [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) | Q4_K_M | ~469 MB | Apache-2.0 |
 | Vision | [SmolVLM-500M-Instruct](https://huggingface.co/HuggingFaceTB/SmolVLM-500M-Instruct) | Q4_K_M | ~276 MB | Apache-2.0 |
 | Vision projector | [mmproj SmolVLM-500M-Instruct](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF) | Q8_0 | ~104 MB | Apache-2.0 |
+| Optional TTS | [Chatterbox Multilingual](https://huggingface.co/BricksDisplay/Chatterbox-Multilingual-TTS-GGUF) + `codec-f32.gguf` | F32 pair | ~3.0 GiB | MIT |
 
-Why these models? They are small enough to run at interactive speed on a phone CPU
-without a GPU or an NPU, while still giving coherent short answers and useful image
-descriptions. The tradeoff is honest: a 0.5B model is not ChatGPT — it can be wrong, get
-confused by long or complex questions, and has limited world knowledge. The vision model
-is deliberately basic. Larger models would make the APK multi-gigabyte and slower than
-is pleasant on mid-range phones. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and
-the `licenses/` folder for full attributions.
+The bundled chat and vision models are small enough to run on a phone CPU without a GPU
+or NPU. They give short answers and broad image descriptions. Chatterbox is optional and
+needs much more memory and storage. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+and the `licenses/` folder for full attributions.
 
 ## Architecture
 
@@ -212,6 +220,7 @@ app/src/main/java/com/nixpix/visage/
   ui/                    Compose UI: FaceCanvas (all animation), ChatPanel, ForecastPanel,
                          SettingsPanel, BootScreen, VisageScreen, Theme, Components
   voice/                 SpeechEngine (TTS) and VoiceRecognizer (SpeechRecognizer)
+                         ChatterboxModelStore (optional verified F32 downloads)
   audio/RobotSounds.kt   Procedural PCM synthesizer for all robotic sound effects
   weather/               Open-Meteo forecast/geocoding, IP location, cache, reply builder
   apps/                  AppMatcher (pure alias/name matching) and AppLauncher
@@ -219,7 +228,8 @@ app/src/main/java/com/nixpix/visage/
 app/src/main/cpp/
   engine_core.{h,cpp}    llama.cpp + mtmd engine with chat history, cancellation, retries
   jni_bridge.cpp         JNI entry points for NativeEngine.kt
-  CMakeLists.txt         Builds libvisage_llm.so statically linked with llama/mtmd/common
+  chatterbox_bridge.cpp  JNI adapter for the isolated codec.cpp TTS runner
+  CMakeLists.txt         Builds libvisage_llm.so and isolated libvisage_chatterbox.so
 tools/engine_test.cpp    Host-side validation harness for the same engine_core.cpp
 ```
 
@@ -242,8 +252,8 @@ Design highlights:
 
 ## Build from source
 
-The repository intentionally does not contain llama.cpp or the GGUF weights; two scripts
-fetch them reproducibly (pinned commit and SHA-256-checked downloads).
+The repository intentionally does not contain llama.cpp, codec.cpp, or GGUF weights.
+Setup scripts fetch pinned runtimes, and the model scripts verify bundled weights.
 
 Prerequisites:
 
@@ -256,14 +266,15 @@ Prerequisites:
 git clone https://github.com/nick3022226-stack/visage-remix.git
 cd visage-remix
 bash scripts/setup_llama.sh     # clones llama.cpp at the pinned commit into third_party/
+bash scripts/setup_codec.sh     # clones codec.cpp and its pinned submodules
 bash scripts/fetch_models.sh    # downloads + SHA-256 checks the 3 GGUF files (~850 MiB)
 echo "sdk.dir=/path/to/Android/Sdk" > local.properties
 ./gradlew :app:testDebugUnitTest
 ./gradlew :app:assembleRelease
 ```
 
-The APK is written to `app/build/outputs/apk/release/app-release.apk` (about 897 MiB / 940 MB,
-since it contains the models uncompressed for fast first-run copying).
+The APK is written to `app/build/outputs/apk/release/app-release.apk`. Its release size
+and SHA-256 are included with the GitHub release asset.
 
 Optional host validation of the native engine (the same C++ core used on Android):
 
@@ -291,16 +302,16 @@ artifact, and attaches it to the GitHub Release when a `v*` tag is pushed.
 - **Small models.** Qwen2.5-0.5B gives short, friendly replies but is not a frontier
   assistant; SmolVLM-500M describes images only in broad strokes. Complex reasoning,
   coding help, precise facts, and fine image details are out of scope.
-- **Forecast requires internet.** It is the only networked feature; everything else
-  runs offline.
+- **Internet use.** Forecast lookups and the optional first-time Chatterbox download use
+  the network. Local chat, vision, and Chatterbox synthesis run offline.
 - **Speech engines vary.** Voice input and TTS use whatever engines are installed on the
   phone. Some phones lack an offline recognizer or a good offline TTS voice; Visage
   detects this and falls back to typing or shows a clear message.
-- **APK size.** ~897 MiB (940 MB) because both models and the vision projector are bundled. The
-  upside is that no download is needed on first run and the app is fully local from the
-  start.
+- **Storage and RAM.** Chat and vision models are bundled. Chatterbox F32 is an optional
+  3.2 GB download and needs a high-memory device. Speech falls back to Android TTS if
+  Chatterbox cannot load.
 - **arm64-v8a only.** 32-bit and x86 devices are not supported.
-- **Debug signing.** The v2.0.0 release APK is signed with a debug key for easy
+- **Debug signing.** The v2.1.0 release APK is signed with a debug key for easy
   sideloading; a future release may require reinstalling if a dedicated release key is
   introduced.
 - **First launch copies models.** Expect a one-time copy of ~850 MiB (usually 10–40 s
@@ -308,6 +319,6 @@ artifact, and attaches it to the GitHub Release when a `v*` tag is pushed.
 
 ## License
 
-Visage's source code is released under the [MIT License](LICENSE). Bundled models and
-llama.cpp keep their own licenses (Apache-2.0 and MIT respectively) — see
+Visage's source code is released under the [MIT License](LICENSE). Bundled models,
+llama.cpp, codec.cpp, and Chatterbox keep their own licenses — see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `licenses/`.

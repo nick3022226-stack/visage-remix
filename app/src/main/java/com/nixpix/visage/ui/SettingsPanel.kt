@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -235,14 +236,66 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     Spacer(Modifier.height(7.dp))
                     ModelRow("Vision", "SmolVLM-500M-Instruct · Q4_K_M + Q8 projector · ~380 MB")
                     Spacer(Modifier.height(7.dp))
+                    ModelRow("Speech", "Chatterbox multilingual TTS · F32 + separate codec · ~3.0 GiB")
+                    Spacer(Modifier.height(7.dp))
                     ModelRow("Runtime", "llama.cpp + libmtmd · arm64-v8a · ${Runtime.getRuntime().availableProcessors()} CPU cores")
                     Spacer(Modifier.height(7.dp))
                     ModelRow("Device", "${Build.MANUFACTURER} ${Build.MODEL} · Android ${Build.VERSION.RELEASE}")
                     Spacer(Modifier.height(9.dp))
                     Hairline()
+                    Spacer(Modifier.height(7.dp))
+                    if (state.ttsModelInstalled) {
+                        ToggleRow(
+                            title = "Use Chatterbox neural TTS",
+                            subtitle = "Local F32 voice model; the existing offline Android voice remains the fallback",
+                            checked = settings.useChatterboxTts,
+                            enabled = !state.ttsModelDownloading,
+                            onCheckedChange = vm::setChatterboxTtsEnabled
+                        )
+                    } else {
+                        Text(
+                            "The two matching F32 files download separately on request. After download, speech is generated on this phone with no network connection. Requires about 3.2 GB of storage and a high-memory device; Android offline TTS remains available.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VisageColors.TextSecondary
+                        )
+                    }
+                    Spacer(Modifier.height(7.dp))
+                    if (state.ttsModelDownloading) {
+                        LinearProgressIndicator(
+                            progress = { state.ttsModelProgress },
+                            modifier = Modifier.fillMaxWidth(),
+                            color = VisageColors.Mint,
+                            trackColor = Color(0xFF202A42)
+                        )
+                        Spacer(Modifier.height(5.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                "${(state.ttsModelProgress * 100).toInt().coerceIn(0, 100)}% · ${state.ttsModelStatus.orEmpty()}",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = VisageColors.TextDim,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            PillButton("Pause", vm::cancelChatterboxDownload, accent = VisageColors.Coral)
+                        }
+                    } else if (!state.ttsModelInstalled) {
+                        PillButton("Download Chatterbox F32 pair · 3.2 GB", vm::downloadChatterboxModels, filled = true)
+                    }
+                    val ttsStatus = state.ttsModelStatus
+                    if (!ttsStatus.isNullOrBlank() && !state.ttsModelDownloading) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            ttsStatus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ttsStatus.contains("failed", true) || ttsStatus.contains("needs", true)) VisageColors.Coral else VisageColors.TextDim
+                        )
+                    }
+                    Spacer(Modifier.height(9.dp))
+                    Hairline()
                     Spacer(Modifier.height(9.dp))
                     Text(
-                        "No account, no API keys, no telemetry. Chat, vision, and speech run on your phone. Only forecast lookups and rough IP-based location touch the internet.",
+                        "No account, API keys or telemetry. Chat, vision and speech synthesis run on your phone. Forecast lookups, rough IP-based location and the optional first-time Chatterbox model download use the internet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = VisageColors.TextSecondary
                     )
@@ -266,7 +319,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "Visage 2.0.0 · Remastered local AI companion",
+                "Visage 2.1.0 · Remastered local AI companion",
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp, fontSize = 9.sp),
                 color = VisageColors.TextDim,
                 modifier = Modifier.fillMaxWidth(),
