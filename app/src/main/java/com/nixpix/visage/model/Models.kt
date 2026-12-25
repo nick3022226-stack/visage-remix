@@ -6,16 +6,18 @@ enum class BootPhase { COPYING, LOADING, READY, ERROR }
 
 enum class VisageMode { BOOTING, IDLE, LISTENING, THINKING, VISION, EUREKA, SPEAKING }
 
+enum class FaceColor { BLUE, MINT, PURPLE, PINK, GOLD }
+
 enum class FaceExpression {
     IDLE, LISTENING, THINKING, EUREKA, SPEAKING, HAPPY,
-    EMBARRASSED, TICKLED, HIT, LAUNCHING, VISION, WEATHER
+    EMBARRASSED, TICKLED, HIT, LAUNCHING, VISION, WEATHER, DIZZY
 }
 
 enum class Overlay { NONE, CHAT, FORECAST, SETTINGS }
 
 enum class Sender { USER, VISAGE }
 
-enum class FaceEventType { HIT, CHEEK, HEAD, EUREKA, LAUNCH, VISION, LISTENING_START, SPEAKING_START, WEATHER, ERROR, BOOT }
+enum class FaceEventType { HIT, CHEEK, HEAD, DIZZY_SHAKE, EUREKA, LAUNCH, VISION, LISTENING_START, SPEAKING_START, WEATHER, ERROR, BOOT, CENSOR_WARNING }
 
 data class FaceEvent(
     val id: Long,
@@ -40,7 +42,8 @@ data class VisageSettings(
     val droidVoice: Boolean = false,
     val useChatterboxTts: Boolean = false,
     val useFahrenheit: Boolean = false,
-    val cityOverride: String? = null
+    val cityOverride: String? = null,
+    val faceColor: FaceColor = FaceColor.BLUE
 )
 
 enum class WeatherKind { CLEAR, PARTLY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, STORM }
@@ -104,6 +107,7 @@ data class UiState(
     val partialTranscript: String = "",
     val caption: String = "Tap the mic and talk to me.",
     val captionVisible: Boolean = true,
+    val languageWarning: Boolean = false,
 
     val settings: VisageSettings = VisageSettings(),
     val weather: WeatherData? = null,

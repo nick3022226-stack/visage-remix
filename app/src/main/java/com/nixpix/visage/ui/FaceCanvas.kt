@@ -148,6 +148,7 @@ class FaceAnimator {
     private var wLaunching = 0f
     private var wVision = 0f
     private var wWeather = 0f
+    private var wDizzy = 0f
     private var speakW = 0f
     private var thinkModeW = 0f
     private var visionModeW = 0f
@@ -163,6 +164,8 @@ class FaceAnimator {
     private var visionAge = AGE_DONE
     private var listenAge = AGE_DONE
     private var speakAge = AGE_DONE
+    private var censorAge = AGE_DONE
+    private var dizzyAge = AGE_DONE
     private var hitX = 0.5f
     private var hitY = 0.5f
 
@@ -221,6 +224,7 @@ class FaceAnimator {
                     gravity = -0.02f
                 )
             }
+            FaceEventType.DIZZY_SHAKE -> { dizzyAge = 0f }
             FaceEventType.EUREKA -> {
                 eurekaAge = 0f
                 spawnRadial(
@@ -261,6 +265,7 @@ class FaceAnimator {
             }
             FaceEventType.LISTENING_START -> { listenAge = 0f }
             FaceEventType.SPEAKING_START -> { speakAge = 0f }
+            FaceEventType.CENSOR_WARNING -> { censorAge = 0f }
             FaceEventType.ERROR -> {
                 hitAge = 0f
                 hitX = 0.5f
@@ -340,11 +345,13 @@ class FaceAnimator {
         visionAge = min(AGE_DONE, visionAge + dt)
         listenAge = min(AGE_DONE, listenAge + dt)
         speakAge = min(AGE_DONE, speakAge + dt)
+        censorAge = min(AGE_DONE, censorAge + dt)
+        dizzyAge = min(AGE_DONE, dizzyAge + dt)
 
         // Expression weights: one-hot target, exponentially smoothed for silky crossfades.
         var tIdle = 0f; var tListening = 0f; var tThinking = 0f; var tEureka = 0f
         var tSpeaking = 0f; var tHappy = 0f; var tEmbarrassed = 0f; var tTickled = 0f
-        var tHit = 0f; var tLaunching = 0f; var tVision = 0f; var tWeather = 0f
+        var tHit = 0f; var tLaunching = 0f; var tVision = 0f; var tWeather = 0f; var tDizzy = 0f
         when (expression) {
             FaceExpression.IDLE -> tIdle = 1f
             FaceExpression.LISTENING -> tListening = 1f
@@ -358,6 +365,7 @@ class FaceAnimator {
             FaceExpression.LAUNCHING -> tLaunching = 1f
             FaceExpression.VISION -> tVision = 1f
             FaceExpression.WEATHER -> tWeather = 1f
+            FaceExpression.DIZZY -> tDizzy = 1f
         }
         val rate = 9f
         wIdle = approach(wIdle, tIdle, rate, dt)
@@ -372,6 +380,7 @@ class FaceAnimator {
         wLaunching = approach(wLaunching, tLaunching, rate, dt)
         wVision = approach(wVision, tVision, rate, dt)
         wWeather = approach(wWeather, tWeather, rate, dt)
+        wDizzy = approach(wDizzy, tDizzy, rate, dt)
 
         speakW = approach(speakW, if (mode == VisageMode.SPEAKING) 1f else 0f, 8f, dt)
         thinkModeW = approach(thinkModeW, if (mode == VisageMode.THINKING) 1f else 0f, 8f, dt)
@@ -497,7 +506,7 @@ class FaceAnimator {
     // Drawing
     // ---------------------------------------------------------------------------------
 
-    fun DrawScope.drawFace(w: Float, h: Float) {
+    fun DrawScope.drawFace(w: Float, h: Float, palette: FacePalette) {
         val geo = faceGeometry(w, h)
         val minDim = min(w, h)
         val cx = w * 0.5f
@@ -507,11 +516,19 @@ class FaceAnimator {
         val glowR = max(w, h) * 0.66f
         drawCircle(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0x223B6FF5), Color(0x0B4D86FF), Color.Transparent),
+                colors = listOf(palette.glow.copy(alpha = 0.13f), palette.core.copy(alpha = 0.04f), Color.Transparent),
                 center = glowCenter, radius = glowR
             ),
             radius = glowR, center = glowCenter
         )
+        val warningStrength = (1f - censorAge / 1.6f).coerceIn(0f, 1f)
+        val warningShake = if (censorAge < 0.55f) 1f - censorAge / 0.55f else 0f
+        val flashStrength = if (censorAge < 0.9f) {
+            abs(sin(censorAge * 19f)) * (1f - censorAge / 0.9f)
+        } else 0f
+        if (flashStrength > 0.02f) {
+            drawRect(Color(0xFFFF3F32).copy(alpha = 0.075f * flashStrength), size = Size(w, h))
+        }
 
         val hitDecay = if (hitAge < 0.55f) 1f - hitAge / 0.55f else 0f
         val tickleDecay = if (tickleAge < 2.6f) 1f - tickleAge / 2.6f else 0f
@@ -520,13 +537,16 @@ class FaceAnimator {
         val visionStrength = max(wVision, visionModeW)
         val thinkStrength = max(wThinking, thinkModeW)
         val listenStrength = max(wListening, listenModeW)
+        val dizzyStrength = max(wDizzy, if (dizzyAge < 1.9f) 1f - dizzyAge / 1.9f else 0f)
 
         val idleBob = sin(t * 1.15f) * h * 0.006f * (wIdle + wListening * 0.5f + wWeather * 0.5f)
         val speakBob = sin(t * 17f) * h * 0.0035f * speakAmp * speakW
         val eurekaBounce = -abs(sin(eurekaAge * 9f)) * h * 0.02f * (if (eurekaAge < 0.9f) 1f else 0f) +
             sin(t * 2.6f) * h * 0.005f * wEureka
-        val shakeX = sin(hitAge * 74f) * w * 0.014f * hitDecay + sin(tickleAge * 46f) * w * 0.0045f * tickleDecay
-        val shakeY = cos(hitAge * 61f) * h * 0.010f * hitDecay + sin(tickleAge * 52f) * h * 0.006f * tickleDecay
+        val shakeX = sin(hitAge * 74f) * w * 0.014f * hitDecay + sin(tickleAge * 46f) * w * 0.0045f * tickleDecay +
+            sin(censorAge * 82f) * w * 0.013f * warningShake + sin(dizzyAge * 18f) * w * 0.020f * dizzyStrength
+        val shakeY = cos(hitAge * 61f) * h * 0.010f * hitDecay + sin(tickleAge * 52f) * h * 0.006f * tickleDecay +
+            cos(censorAge * 76f) * h * 0.010f * warningShake + cos(dizzyAge * 15f) * h * 0.012f * dizzyStrength
         val ox = shakeX
         val oy = idleBob + speakBob + eurekaBounce + shakeY
 
@@ -599,7 +619,7 @@ class FaceAnimator {
 
         // --- Eyes ---
         val circleW = clamp01(
-            wIdle + wListening + wThinking + wVision + wEureka + wSpeaking + wLaunching + wWeather + wEmbarrassed
+            wIdle + wListening + wThinking + wVision + wEureka + wSpeaking + wLaunching + wWeather + wEmbarrassed + wDizzy
         )
         val arcW = clamp01(wHappy + wTickled)
         val chevronW = clamp01(wHit)
@@ -616,8 +636,8 @@ class FaceAnimator {
         val rightX = cx + geo.eyeOffset + ox + gx
 
         if (circleW > 0.01f) {
-            drawCircleEye(Offset(leftX, eyeCenterY), circleRx, circleRy, circleW, geo.eyeR)
-            drawCircleEye(Offset(rightX, eyeCenterY), circleRx, circleRy, circleW, geo.eyeR)
+            drawCircleEye(Offset(leftX, eyeCenterY), circleRx, circleRy, circleW, geo.eyeR, palette)
+            drawCircleEye(Offset(rightX, eyeCenterY), circleRx, circleRy, circleW, geo.eyeR, palette)
             if (wEureka > 0.05f) {
                 for (ex in listOf(leftX, rightX)) {
                     drawSparkle(
@@ -629,19 +649,23 @@ class FaceAnimator {
                 }
             }
         }
+        if (dizzyStrength > 0.04f && warningStrength < 0.2f) {
+            drawDizzySpiral(Offset(leftX, eyeCenterY), geo.eyeR * 0.68f, Color(0xFFFFD166), dizzyStrength)
+            drawDizzySpiral(Offset(rightX, eyeCenterY), geo.eyeR * 0.68f, Color(0xFFFFD166), dizzyStrength)
+        }
         if (arcW > 0.01f) {
             val r = geo.eyeR * 0.60f * (1f + 0.05f * sin(t * 8f) * wTickled)
             val arcY = eyeCenterY + geo.eyeR * 0.10f
             val strokeW = geo.eyeR * 0.30f
             for (ex in listOf(leftX, rightX)) {
                 drawArc(
-                    color = VisageColors.Blue.copy(alpha = 0.16f * arcW),
+                    color = palette.core.copy(alpha = 0.16f * arcW),
                     startAngle = 200f, sweepAngle = 140f, useCenter = false,
                     topLeft = Offset(ex - r, arcY - r), size = Size(r * 2f, r * 2f),
                     style = Stroke(width = strokeW * 1.7f, cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = VisageColors.BlueBright.copy(alpha = arcW),
+                    color = palette.bright.copy(alpha = arcW),
                     startAngle = 200f, sweepAngle = 140f, useCenter = false,
                     topLeft = Offset(ex - r, arcY - r), size = Size(r * 2f, r * 2f),
                     style = Stroke(width = strokeW, cap = StrokeCap.Round)
@@ -654,11 +678,30 @@ class FaceAnimator {
             val sw = geo.eyeR * 0.26f
             val tremble = sin(hitAge * 55f) * geo.eyeR * 0.03f * hitDecay
             val cyC = eyeCenterY + tremble
-            val color = VisageColors.BlueBright.copy(alpha = chevronW)
+            val color = palette.bright.copy(alpha = chevronW)
             drawLine(color, Offset(leftX - ew * 0.5f, cyC - eh), Offset(leftX + ew * 0.5f, cyC), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(color, Offset(leftX + ew * 0.5f, cyC), Offset(leftX - ew * 0.5f, cyC + eh), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(color, Offset(rightX + ew * 0.5f, cyC - eh), Offset(rightX - ew * 0.5f, cyC), strokeWidth = sw, cap = StrokeCap.Round)
             drawLine(color, Offset(rightX - ew * 0.5f, cyC), Offset(rightX + ew * 0.5f, cyC + eh), strokeWidth = sw, cap = StrokeCap.Round)
+        }
+        if (warningStrength > 0.01f) {
+            drawCensorEye(Offset(leftX, eyeCenterY), geo.eyeR * 0.92f, warningStrength)
+            drawCensorEye(Offset(rightX, eyeCenterY), geo.eyeR * 0.92f, warningStrength)
+            val markY = max(minDim * 0.05f, geo.eyeY - geo.eyeR * 1.55f) + oy
+            val markSize = minDim * 0.10f
+            val markColor = Color(0xFFFF543D).copy(alpha = warningStrength)
+            drawLine(
+                color = markColor,
+                start = Offset(cx + ox, markY),
+                end = Offset(cx + ox, markY + markSize * 0.55f),
+                strokeWidth = markSize * 0.17f,
+                cap = StrokeCap.Round
+            )
+            drawCircle(
+                color = markColor,
+                radius = markSize * 0.085f,
+                center = Offset(cx + ox, markY + markSize * 0.78f)
+            )
         }
 
         // --- Embarrassed blush ---
@@ -688,11 +731,11 @@ class FaceAnimator {
         // --- Mouth ---
         val mouthWScale = wIdle + wListening * 0.84f + wThinking * 0.46f + wEureka * 1.08f + wSpeaking +
             wHappy * 1.06f + wEmbarrassed * 0.62f + wTickled * 1.10f + wHit * 0.46f + wLaunching * 0.56f +
-            wVision * 0.92f + wWeather * 1.02f
+            wVision * 0.92f + wWeather * 1.02f + wDizzy * 0.90f
         val mouthHScale = wIdle * (0.97f + 0.03f * sin(t * 2.1f)) + wListening * 0.68f + wThinking * 0.42f +
             wEureka * (1.14f + 0.08f * sin(t * 11f)) + wSpeaking + wHappy * 1.04f + wEmbarrassed * 0.56f +
             wTickled * (1.24f + 0.22f * abs(sin(tickleAge * 15f)) * tickleDecay) + wHit * 0.48f +
-            wLaunching * 0.86f + wVision * 0.90f + wWeather * 0.98f
+            wLaunching * 0.86f + wVision * 0.90f + wWeather * 0.98f + wDizzy * 1.12f
         val speakAdd = speakAmp * speakW
         val mw = geo.mouthW * max(0.2f, mouthWScale + speakAdd * 0.08f)
         val mh = geo.mouthH * max(0.2f, mouthHScale + speakAdd * 0.78f)
@@ -704,7 +747,7 @@ class FaceAnimator {
         drawPath(
             path = mouthPath(mcx, top, mw, mh),
             brush = Brush.verticalGradient(
-                colors = listOf(Color(0xFF76A3FF), Color(0xFF4D86FF), Color(0xFF3A67E3)),
+                colors = listOf(palette.bright, palette.core, shade(palette.core, 0.72f)),
                 startY = top, endY = top + mh
             )
         )
@@ -821,12 +864,12 @@ class FaceAnimator {
         }
     }
 
-    private fun DrawScope.drawCircleEye(center: Offset, rx: Float, ry: Float, alpha: Float, baseEyeR: Float) {
+    private fun DrawScope.drawCircleEye(center: Offset, rx: Float, ry: Float, alpha: Float, baseEyeR: Float, palette: FacePalette) {
         if (alpha <= 0.01f || rx <= 0.5f || ry <= 0.5f) return
-        drawCircle(color = VisageColors.Blue.copy(alpha = 0.13f * alpha), radius = max(rx, ry) * 1.28f, center = center)
+        drawCircle(color = palette.glow.copy(alpha = 0.20f * alpha), radius = max(rx, ry) * 1.28f, center = center)
         drawOval(
             brush = Brush.radialGradient(
-                colors = listOf(Color(0xFF82ACFF), Color(0xFF4D86FF), Color(0xFF3A67E3)),
+                colors = listOf(palette.bright, palette.core, shade(palette.core, 0.72f)),
                 center = Offset(center.x - rx * 0.35f, center.y - ry * 0.40f),
                 radius = max(rx, ry) * 1.9f
             ),
@@ -841,6 +884,44 @@ class FaceAnimator {
                 size = Size(rx * 0.55f, ry * 0.34f)
             )
         }
+    }
+
+    private fun DrawScope.drawDizzySpiral(center: Offset, radius: Float, color: Color, strength: Float) {
+        val path = Path()
+        val points = 44
+        for (i in 0..points) {
+            val progress = i / points.toFloat()
+            val angle = progress * 4.4f * PI.toFloat() + dizzyAge * 7f
+            val r = radius * (0.08f + progress * 0.78f)
+            val point = Offset(center.x + cos(angle) * r, center.y + sin(angle) * r)
+            if (i == 0) path.moveTo(point.x, point.y) else path.lineTo(point.x, point.y)
+        }
+        drawPath(path, color.copy(alpha = strength), style = Stroke(width = radius * 0.14f, cap = StrokeCap.Round))
+    }
+
+    private fun shade(color: Color, factor: Float): Color = Color(
+        red = (color.red * factor).coerceIn(0f, 1f),
+        green = (color.green * factor).coerceIn(0f, 1f),
+        blue = (color.blue * factor).coerceIn(0f, 1f),
+        alpha = color.alpha
+    )
+
+    private fun DrawScope.drawCensorEye(center: Offset, radius: Float, strength: Float) {
+        drawCircle(
+            color = Color(0xFFFF3B30).copy(alpha = 0.30f * strength),
+            radius = radius * 1.35f,
+            center = center
+        )
+        drawOval(
+            brush = Brush.radialGradient(
+                colors = listOf(Color(0xFFFFD166), Color(0xFFFF6938), Color(0xFFE52C3F)),
+                center = Offset(center.x - radius * 0.22f, center.y - radius * 0.30f),
+                radius = radius * 1.65f
+            ),
+            topLeft = Offset(center.x - radius, center.y - radius),
+            size = Size(radius * 2f, radius * 2f),
+            alpha = strength
+        )
     }
 
     private fun mouthPath(cx: Float, top: Float, w: Float, h: Float): Path {
@@ -905,7 +986,9 @@ fun FaceCanvas(
     mode: VisageMode,
     expression: FaceExpression,
     event: FaceEvent?,
+    palette: FacePalette,
     onTap: (Float, Float) -> Unit,
+    onPet: (Float, Float) -> Unit,
     onCheekSwipe: (Float, Float) -> Unit,
     onHeadSwipe: (Float, Float) -> Unit,
     modifier: Modifier = Modifier
@@ -930,6 +1013,7 @@ fun FaceCanvas(
 
     val haptic = LocalHapticFeedback.current
     val latestOnTap by rememberUpdatedState(onTap)
+    val latestOnPet by rememberUpdatedState(onPet)
     val latestOnCheek by rememberUpdatedState(onCheekSwipe)
     val latestOnHead by rememberUpdatedState(onHeadSwipe)
 
@@ -944,11 +1028,13 @@ fun FaceCanvas(
                     val height = size.height.toFloat().coerceAtLeast(1f)
                     val pointer = down.id
                     var lastPos = start
+                    var holdDurationMs = 0L
                     var dragging = false
                     while (true) {
                         val ev = awaitPointerEvent()
                         val change = ev.changes.firstOrNull { it.id == pointer } ?: break
                         lastPos = change.position
+                        holdDurationMs = (change.uptimeMillis - down.uptimeMillis).coerceAtLeast(0L)
                         if (!change.pressed) break
                         if (!dragging && (change.position - start).getDistance() > viewConfiguration.touchSlop) {
                             dragging = true
@@ -960,13 +1046,19 @@ fun FaceCanvas(
                     val dist = hypot(dx, dy)
                     val nx = ((start.x / width) - 0.5f) * 2f
                     val ny = ((start.y / height) - 0.5f) * 2f
+                    val geo = faceGeometry(width, height)
+                    val cheekTouch = start.y > geo.eyeY + geo.eyeR * 0.35f &&
+                        abs(start.x - geo.mouthCx) > geo.mouthW * 0.62f
 
-                    if (!dragging && dist < 24.dp.toPx()) {
+                    if (shouldPetFromHold(holdDurationMs, cheekTouch, dragging)) {
+                        // Holding a cheek gently = petting; a quick tap remains a smack.
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        latestOnPet(nx, ny)
+                    } else if (!dragging && dist < 24.dp.toPx()) {
                         // 1. Tap anywhere on the face = smack / hit.
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         latestOnTap(nx, ny)
                     } else if (dist >= 56.dp.toPx()) {
-                        val geo = faceGeometry(width, height)
                         val thresholdY = geo.eyeY + geo.eyeR * 0.35f
                         if (start.y < thresholdY) {
                             // 3. Swipe on the head / forehead = tickle.
@@ -987,7 +1079,7 @@ fun FaceCanvas(
         // Reading the tick state inside draw schedules a redraw without recomposing.
         animator.tick
         with(animator) {
-            drawFace(size.width, size.height)
+            drawFace(size.width, size.height, palette)
         }
     }
 }

@@ -43,4 +43,10 @@ class ModelsTest {
         assertEquals("12°C", formatTemp(12, "°C"))
         assertEquals("54°F", formatTemp(54, "°F"))
     }
+
+    @Test
+    fun faceColorPreferenceDefaultsToBlueAndSupportsAllPalettes() {
+        assertEquals(FaceColor.BLUE, VisageSettings().faceColor)
+        assertEquals(listOf("BLUE", "MINT", "PURPLE", "PINK", "GOLD"), FaceColor.values().map { it.name })
+    }
 }

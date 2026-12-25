@@ -27,9 +27,9 @@
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:enableOnBackInvokedCallback="true"
         android:fullBackupContent="@xml/backup_rules"
-        android:icon="@mipmap/ic_launcher"
+        android:icon="@mipmap/ic_launcher_remastered"
         android:label="@string/app_name"
-        android:roundIcon="@mipmap/ic_launcher_round"
+        android:roundIcon="@mipmap/ic_launcher_remastered_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Visage"
         android:usesCleartextTraffic="false">
@@ -38,6 +38,7 @@
             android:name=".MainActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|uiMode|density|fontScale"
             android:exported="true"
+            android:screenOrientation="landscape"
             android:resizeableActivity="true"
             android:theme="@style/Theme.Visage"
             android:windowSoftInputMode="adjustResize">

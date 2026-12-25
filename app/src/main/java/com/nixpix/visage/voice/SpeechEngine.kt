@@ -64,15 +64,11 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            var langResult = engine.setLanguage(Locale.US)
-            if (langResult < 0) langResult = engine.setLanguage(Locale.UK)
-            if (langResult < 0) langResult = engine.setLanguage(Locale.getDefault())
-            if (langResult < 0) {
+            if (!pickOfflineVoice(engine)) {
                 systemAvailable = false
                 updateAvailability()
                 return
             }
-            pickOfflineVoice(engine)
             applyVoiceStyle(engine)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {
@@ -96,6 +92,10 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
 
                 override fun onError(utteranceId: String?, errorCode: Int) = postError(utteranceId)
 
+                override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                    if (interrupted) postError(utteranceId)
+                }
+
                 private fun postError(utteranceId: String?) {
                     main.post {
                         if (utteranceId != null && utteranceId == currentId) {
@@ -114,20 +114,32 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
         updateAvailability()
     }
 
-    private fun pickOfflineVoice(engine: TextToSpeech) {
-        try {
-            val voices: Set<Voice> = engine.voices ?: return
-            val offlineEnglish = voices.filter { v ->
-                v.locale.language == "en" && !v.isNetworkConnectionRequired &&
-                    !v.name.contains("network", ignoreCase = true)
+    private fun pickOfflineVoice(engine: TextToSpeech): Boolean {
+        return try {
+            val voices: Set<Voice> = engine.voices ?: return false
+            val offlineVoices = voices.filter { voice ->
+                !voice.isNetworkConnectionRequired &&
+                    !voice.name.contains("network", ignoreCase = true) &&
+                    !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
             }
-            val best = offlineEnglish.sortedWith(
-                compareByDescending<Voice> { it.quality }
+            val preferredLanguage = Locale.getDefault().language
+            val candidates = offlineVoices.sortedWith(
+                compareByDescending<Voice> { it.locale.language == "en" }
                     .thenByDescending { it.locale.country == "US" }
                     .thenByDescending { it.locale.country == "GB" }
-            ).firstOrNull()
-            if (best != null) engine.voice = best
-        } catch (_: Throwable) { /* engine default voice is fine */ }
+                    .thenByDescending { it.locale.language == preferredLanguage }
+                    .thenByDescending { it.quality }
+            )
+            for (voice in candidates) {
+                val languageResult = runCatching { engine.setLanguage(voice.locale) }
+                    .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+                if (languageResult >= TextToSpeech.LANG_AVAILABLE) {
+                    engine.voice = voice
+                    return true
+                }
+            }
+            false
+        } catch (_: Throwable) { false }
     }
 
     private fun applyVoiceStyle(engine: TextToSpeech? = tts) {

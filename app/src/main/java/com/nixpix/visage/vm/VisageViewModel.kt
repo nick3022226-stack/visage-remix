@@ -19,6 +19,7 @@ import com.nixpix.visage.model.ChatMessage
 import com.nixpix.visage.model.FaceEvent
 import com.nixpix.visage.model.FaceEventType
 import com.nixpix.visage.model.FaceExpression
+import com.nixpix.visage.model.FaceColor
 import com.nixpix.visage.model.Overlay
 import com.nixpix.visage.model.Sender
 import com.nixpix.visage.model.UiState
@@ -26,6 +27,7 @@ import com.nixpix.visage.model.VisageMode
 import com.nixpix.visage.model.VisageSettings
 import com.nixpix.visage.model.WeatherData
 import com.nixpix.visage.util.CommandParser
+import com.nixpix.visage.util.InappropriateLanguageFilter
 import com.nixpix.visage.util.ImageUtils
 import com.nixpix.visage.voice.ChatterboxModelStore
 import com.nixpix.visage.voice.SpeechEngine
@@ -96,6 +98,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     private var listenFallbackJob: Job? = null
     private var reactionClearJob: Job? = null
     private var ttsModelJob: Job? = null
+    private var languageWarningJob: Job? = null
 
     private var activeSpeechId: String? = null
     private var listening = false
@@ -139,7 +142,9 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             droidVoice = prefs.getBoolean("droid_voice", false),
             useChatterboxTts = prefs.getBoolean("chatterbox_tts", false),
             useFahrenheit = prefs.getBoolean("use_fahrenheit", false),
-            cityOverride = prefs.getString("city_override", null)?.takeIf { it.isNotBlank() }
+            cityOverride = prefs.getString("city_override", null)?.takeIf { it.isNotBlank() },
+            faceColor = runCatching { FaceColor.valueOf(prefs.getString("face_color", FaceColor.BLUE.name)!!) }
+                .getOrDefault(FaceColor.BLUE)
         )
     }
 
@@ -152,6 +157,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             .putBoolean("chatterbox_tts", s.useChatterboxTts)
             .putBoolean("use_fahrenheit", s.useFahrenheit)
             .putString("city_override", s.cityOverride)
+            .putString("face_color", s.faceColor.name)
             .apply()
     }
 
@@ -166,9 +172,15 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         return try {
             val arr = JSONArray(raw)
             val out = ArrayList<ChatMessage>()
+            var historyCensored = false
             for (i in 0 until arr.length()) {
                 val o = arr.optJSONObject(i) ?: continue
-                val text = o.optString("text").trim()
+                val originalText = o.optString("text").trim()
+                val text = InappropriateLanguageFilter.censor(originalText).text
+                if (text != originalText) {
+                    o.put("text", text)
+                    historyCensored = true
+                }
                 if (text.isEmpty()) continue
                 val sender = try { Sender.valueOf(o.optString("sender", "VISAGE")) } catch (_: Exception) { Sender.VISAGE }
                 val imagePath = o.optString("imagePath").takeIf { it.isNotBlank() && File(it).exists() }
@@ -180,6 +192,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
                     timestamp = o.optLong("ts", System.currentTimeMillis())
                 )
             }
+            if (historyCensored) prefs.edit().putString(KEY_CHAT, arr.toString()).apply()
             out.takeLast(40)
         } catch (_: Exception) {
             emptyList()
@@ -386,6 +399,10 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         refreshWeather(forceLocation = true)
     }
 
+    fun setFaceColor(color: FaceColor) {
+        if (_state.value.settings.faceColor != color) updateSettings { it.copy(faceColor = color) }
+    }
+
     // ---------------------------------------------------------------------------------
     // Weather
     // ---------------------------------------------------------------------------------
@@ -449,6 +466,18 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
 
     private fun fireFaceEvent(type: FaceEventType, x: Float = 0f, y: Float = 0f) {
         _state.update { it.copy(faceEvent = FaceEvent(nextId++, type, x, y)) }
+    }
+
+    private fun triggerLanguageWarning() {
+        _state.update { it.copy(languageWarning = true) }
+        fireFaceEvent(FaceEventType.CENSOR_WARNING)
+        playSound(RobotSounds.Sound.CENSOR_BEEP, 0.95f)
+        languageWarningJob?.cancel()
+        languageWarningJob = viewModelScope.launch {
+            delay(LANGUAGE_WARNING_DURATION_MS)
+            _state.update { it.copy(languageWarning = false) }
+            languageWarningJob = null
+        }
     }
 
     private fun baseExpression(mode: VisageMode): FaceExpression = when (mode) {
@@ -523,7 +552,9 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     // ---------------------------------------------------------------------------------
 
     fun onInputChange(text: String) {
-        _state.update { it.copy(inputText = text.take(500)) }
+        val result = InappropriateLanguageFilter.censor(text.take(500))
+        _state.update { it.copy(inputText = result.text) }
+        if (result.detected) triggerLanguageWarning()
     }
 
     fun sendInput() {
@@ -550,12 +581,14 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             showBanner("I'm still waking up — one moment.")
             return
         }
-        val text = rawText.trim().take(600)
+        val result = InappropriateLanguageFilter.censor(rawText.trim().take(600))
+        val text = result.text
         if (text.isEmpty()) return
         conversationEnded = false
         lastWasVoice = fromVoice
         lastUserText = text
         interruptCurrent()
+        if (result.detected) triggerLanguageWarning()
         val userMsg = ChatMessage(nextId++, Sender.USER, text)
         _state.update {
             it.copy(
@@ -689,9 +722,11 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     private fun appendAssistantMessage(text: String): ChatMessage {
-        val msg = ChatMessage(nextId++, Sender.VISAGE, text)
+        val result = InappropriateLanguageFilter.censor(text)
+        if (result.detected) triggerLanguageWarning()
+        val msg = ChatMessage(nextId++, Sender.VISAGE, result.text)
         _state.update {
-            it.copy(messages = (it.messages + msg).takeLast(40), caption = text, captionVisible = true)
+            it.copy(messages = (it.messages + msg).takeLast(40), caption = result.text, captionVisible = true)
         }
         saveMessages()
         return msg
@@ -707,14 +742,17 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         expression: FaceExpression = FaceExpression.HAPPY,
         eureka: Boolean = false
     ) {
+        val result = InappropriateLanguageFilter.censor(reply)
+        val safeReply = result.text
         sounds.stopThinkingLoop()
-        appendAssistantMessage(reply)
-        if (eureka) {
+        if (result.detected) triggerLanguageWarning()
+        appendAssistantMessage(safeReply)
+        if (eureka && !result.detected) {
             _state.update {
                 it.copy(
                     mode = VisageMode.EUREKA,
                     expression = it.reaction ?: FaceExpression.EUREKA,
-                    caption = reply,
+                    caption = safeReply,
                     captionVisible = true
                 )
             }
@@ -722,18 +760,18 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             playSound(RobotSounds.Sound.EUREKA)
             delay(900)
         } else {
-            _state.update { it.copy(expression = it.reaction ?: expression, caption = reply, captionVisible = true) }
-            delay(140)
+            _state.update { it.copy(expression = it.reaction ?: expression, caption = safeReply, captionVisible = true) }
+            delay(if (result.detected) LANGUAGE_WARNING_DURATION_MS else 140L)
         }
         val ttsOn = _state.value.settings.ttsEnabled && _state.value.ttsAvailable
         if (ttsOn) {
-            startSpeaking(reply, fromVoice)
+            startSpeaking(safeReply, fromVoice)
         } else {
             _state.update {
                 it.copy(
                     mode = VisageMode.IDLE,
                     expression = it.reaction ?: expression,
-                    caption = reply,
+                    caption = safeReply,
                     captionVisible = true
                 )
             }
@@ -1040,11 +1078,14 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             showBanner("I couldn't read that image. Try another one.")
             return
         }
-        val text = _state.value.inputText.trim().ifEmpty { "What do you see in this picture?" }
+        val inputText = _state.value.inputText.trim().ifEmpty { "What do you see in this picture?" }
+        val promptResult = InappropriateLanguageFilter.censor(inputText)
+        val text = promptResult.text
         conversationEnded = false
         lastWasVoice = false
         lastUserText = text
         interruptCurrent()
+        if (promptResult.detected) triggerLanguageWarning()
         val userMsg = ChatMessage(nextId++, Sender.USER, text, imagePath = prepared.thumbPath)
         _state.update {
             it.copy(
@@ -1340,10 +1381,11 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
             context = app,
             onPartial = { text ->
                 if (session == listenSession && listening) {
+                    val safePartial = InappropriateLanguageFilter.censor(text).text
                     _state.update {
                         it.copy(
-                            partialTranscript = text,
-                            caption = text.ifBlank { "I'm listening…" },
+                            partialTranscript = safePartial,
+                            caption = safePartial.ifBlank { "I'm listening…" },
                             captionVisible = true
                         )
                     }
@@ -1405,8 +1447,15 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
     }
 
     // ---------------------------------------------------------------------------------
-    // Touch reactions: tap = smack, cheek swipe = embarrassed, head swipe = tickled
+    // Touch reactions: tap = smack, cheek hold = pet, cheek swipe = bashful, head swipe = tickled
     // ---------------------------------------------------------------------------------
+
+    fun onPhoneShaken() {
+        if (!booted || _state.value.overlay != Overlay.NONE) return
+        triggerReaction(FaceExpression.DIZZY, 2100)
+        fireFaceEvent(FaceEventType.DIZZY_SHAKE)
+        showCaption("Whoa—I'm dizzy!", 2300)
+    }
 
     fun onFaceTapped(nx: Float, ny: Float) {
         if (!booted || _state.value.overlay != Overlay.NONE) return
@@ -1422,6 +1471,22 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
                 "Boop! Okay, I felt that one."
             ).random(),
             3600
+        )
+    }
+
+    fun onFacePetted(nx: Float, ny: Float) {
+        if (!booted || _state.value.overlay != Overlay.NONE) return
+        interruptCurrent()
+        fireFaceEvent(FaceEventType.CHEEK, nx, ny)
+        triggerReaction(FaceExpression.HAPPY, 2800)
+        playSound(RobotSounds.Sound.EMBARRASSED)
+        showCaption(
+            listOf(
+                "Aww, cheek pets feel so nice. Keep going!",
+                "Mmm, gentle scritches! You're the best.",
+                "Happy petting sensors engaged! More, please!"
+            ).random(),
+            4400
         )
     }
 
@@ -1483,6 +1548,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         replyJob?.cancel()
         weatherJob?.cancel()
         ttsModelJob?.cancel()
+        languageWarningJob?.cancel()
         autoListenJob?.cancel()
         reactionJob?.cancel()
         captionJob?.cancel()
@@ -1497,5 +1563,6 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
 
     companion object {
         private const val KEY_CHAT = "chat_history_v1"
+        private const val LANGUAGE_WARNING_DURATION_MS = 1600L
     }
 }

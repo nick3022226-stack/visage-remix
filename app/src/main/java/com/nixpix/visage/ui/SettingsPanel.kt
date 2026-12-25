@@ -4,7 +4,9 @@ import android.os.Build
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -50,6 +53,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.nixpix.visage.model.FaceColor
 import com.nixpix.visage.model.UiState
 import com.nixpix.visage.vm.VisageViewModel
 
@@ -80,6 +84,38 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                 .verticalScroll(rememberScrollState())
                 .padding(bottom = 22.dp)
         ) {
+            SectionLabel("Face color")
+            Spacer(Modifier.height(6.dp))
+            SettingsCard {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text("Choose Visage's glow", style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold), color = VisageColors.TextPrimary)
+                    Spacer(Modifier.height(9.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FaceColor.values().forEach { faceColor ->
+                            val selected = settings.faceColor == faceColor
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(CircleShape)
+                                        .background(facePalette(faceColor).core)
+                                        .border(2.dp, if (selected) Color.White else VisageColors.GlassBorder, CircleShape)
+                                        .clickable { vm.setFaceColor(faceColor) },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    if (selected) Text("✓", color = Color.White, style = MaterialTheme.typography.labelMedium)
+                                }
+                                Spacer(Modifier.height(4.dp))
+                                Text(faceColorLabel(faceColor), style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.sp), color = VisageColors.TextSecondary)
+                            }
+                        }
+                    }
+                }
+            }
+            Spacer(Modifier.height(16.dp))
             SectionLabel("Voice & sound")
             Spacer(Modifier.height(6.dp))
             SettingsCard {
@@ -114,7 +150,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
             }
             if (!state.ttsAvailable) {
                 Spacer(Modifier.height(8.dp))
-                InfoNote("No text-to-speech engine was found on this phone. Replies still appear in chat; enable a speech engine in Android settings for voice.", VisageColors.Warning)
+                InfoNote("No usable offline text-to-speech voice was found. Replies still appear in chat; install an offline voice in Android's text-to-speech settings and reopen Visage.", VisageColors.Warning)
             }
             if (!state.speechAvailable) {
                 Spacer(Modifier.height(8.dp))
@@ -319,7 +355,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "Visage 2.1.0 · Remastered local AI companion",
+                "Visage 3.1.2 · Remastered local AI companion",
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp, fontSize = 9.sp),
                 color = VisageColors.TextDim,
                 modifier = Modifier.fillMaxWidth(),

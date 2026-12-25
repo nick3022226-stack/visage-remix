@@ -17,16 +17,18 @@ adds glassy controls, a chat dock, and all the animations described below.*
 
 ## Download
 
-- **Latest release (APK):** [Visage v2.1.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/latest)
+- **Latest published release (APK):** [Visage v2.1.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/latest)
+- **Current local build:** Visage 3.1.2 (versionCode 8, offline TTS recovery and a dedicated cheek-petting gesture); release publication is in progress.
 - Direct asset: [`Visage-v2.1.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk)
 
 | | |
 |---|---|
 | Package | `com.nixpix.visage` |
-| Version | 2.1.0 (versionCode 3) |
+| Orientation | Landscape (forced when the app opens) |
+| Current build | 3.1.2 (versionCode 8; release publication in progress) |
 | Requirements | Android 9+ (API 28), **arm64-v8a** device; 2 GB free for the bundled app, about 4 GB to add Chatterbox |
-| APK size | 904 MiB (947,593,074 bytes); includes the bundled chat and vision models |
-| SHA-256 | `983a888900d9ed5731ec23f1e94fdfea1a5a3a38fc8413848b28d1ab72141a33` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk.sha256)); optional Chatterbox weights download separately |
+| Latest public APK | v2.1.0; 904 MiB (947,593,074 bytes), including the bundled chat and vision models |
+| Latest public SHA-256 | `983a888900d9ed5731ec23f1e94fdfea1a5a3a38fc8413848b28d1ab72141a33` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk.sha256)); optional Chatterbox weights download separately |
 
 Install notes:
 
@@ -34,17 +36,21 @@ Install notes:
    from your browser or file manager; allow it for that app only.
 2. The first launch copies the bundled chat and vision models into private storage
    (about 850 MiB), showing a progress bar. After that, launches are quick.
-3. Optional neural TTS is in Settings → Local models. Download the exact Chatterbox F32
-   voice model and its matching codec as separate files (about 3.2 GB total). The app
-   verifies both files before enabling offline speech. Keep Android TTS selected to avoid
-   this large download.
+3. Optional neural TTS is in Settings → Local models. The exact Chatterbox F32 voice model
+   and matching codec (about 3.2 GB total) are still an optional verified download; they
+   are not inside this APK. Adding them would take the APK from about 0.95 GB to about
+   4.16 GB. That single file cannot be attached to a GitHub Release because GitHub limits
+   each release asset to under 2 GiB, and it also exceeds Google's 4 GB compressed APK
+   download ceiling for Play App Bundles. A future all-in-one distribution would need a
+   separate asset-pack or installer approach. Android TTS remains available without the
+   large Chatterbox download.
 4. Android 9+ is required. This APK is built for 64-bit ARM phones only (almost all
    phones from the last several years). It will not install on x86 emulators.
 5. The release APK is signed with a standard debug key (fine for direct installation).
    Future builds may need an uninstall/reinstall if the signing key changes.
 
-> **Note:** This is the remastered Visage 2.1, with a new package name. It installs
-> alongside the older `com.app.visagecompanion` app and does not share its data.
+> **Note:** The current build is Visage 3.1.2 with the `com.nixpix.visage` package.
+> It installs alongside the older `com.app.visagecompanion` app and does not share its data.
 
 ## What it does
 
@@ -70,17 +76,29 @@ machine, so expressions crossfade smoothly instead of snapping.
 - **Forecast:** sunny/cloudy glow accents and a weather chime when the forecast opens.
 - **Launching an app:** happy squint, upward gaze, speed streaks and a whoosh before
   the target app opens.
+- **Language warning:** inappropriate words are masked before display, history storage,
+  model routing, or speech. A short digital censor beep starts with the exact
+  “LANGUAGE DETECTED!” caption, red-orange eyes, a floating `!`, brief shake, and soft
+  warning flashes; the face smoothly returns to its normal expression.
 - **Touch reactions:** see below.
+- **Phone shake:** a deliberate back-and-forth shake (multiple acceleration pulses) brings
+  on brief spiral eyes, a wobbling face, and a dizzy caption. Single jolts and repeated
+  sensor noise are ignored, and a cooldown prevents accidental retriggers.
+- **Face colors:** choose Blue, Mint, Purple, Pink, or Gold in Settings. The preference
+  persists across launches; the censor warning still temporarily overrides the eyes with
+  its red-orange alert colors.
 
 ### Touch sensors
 
 | Gesture | Where | Reaction |
 |---|---|---|
 | **Tap** | Anywhere on the face | Smack/hit: `> <` eyes, a starburst impact at the tap point, eye tremble, a cartoon "bonk" synth, and a grumpy little caption. He recovers after about two seconds. |
+| **Hold cheek** | Press and hold either cheek for about half a second | Petting: happy curved eyes, blush, floating hearts, a warm sound, and an affectionate response. |
 | **Swipe cheek** | Beside the mouth, mostly horizontal | Embarrassed but loved it: blush ovals with little lines, eyes glance away shyly, a stream of floating hearts, a warm wobble sound, and a bashful caption. |
 | **Swipe head** | Above the eyes | Tickled: closed happy eyes, wiggling mouth, continuous mint sparkles and a giggly bouncing sound while it lasts. |
+| **Shake phone** | Hold the phone and give it a brisk back-and-forth shake | Dizzy spiral eyes and a brief wobble, then a smooth return to normal. |
 
-Taps and swipes interrupt any reply or listening session immediately, so he always feels
+Taps, holds, and swipes interrupt any reply or listening session immediately, so he always feels
 responsive.
 
 ### Local AI chat
@@ -92,6 +110,8 @@ responsive.
   thinking animation and sound, followed by the eureka moment and the finished reply.
 - Replies are sanitized (chat-template tokens, markdown, role prefixes, runaway repeats,
   and length limits) so you never see raw model artifacts.
+- A local word filter masks matched terms in typed and voice input, interim transcripts,
+  vision answers, chat replies, and TTS output; the detected word is never echoed back.
 - Generation has retries, a timeout-friendly design, and a friendly fallback line, so a
   failed generation never leaves you with an error dialog.
 - Chat history lives only in the app's private storage.

@@ -9,6 +9,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import com.nixpix.visage.model.FaceColor
 
 object VisageColors {
     val Ink = Color(0xFF04060C)
@@ -35,6 +36,24 @@ object VisageColors {
     val UserBubble = Color(0xFF1E2C4E)
     val VisageBubble = Color(0xFF131B2F)
     val Scrim = Color(0xB3000000)
+}
+
+data class FacePalette(val core: Color, val glow: Color, val bright: Color)
+
+fun facePalette(color: FaceColor): FacePalette = when (color) {
+    FaceColor.BLUE -> FacePalette(Color(0xFF4D86FF), Color(0xFF3B6FF5), Color(0xFF8FB6FF))
+    FaceColor.MINT -> FacePalette(Color(0xFF43D6A8), Color(0xFF26B98E), Color(0xFF9AF2D4))
+    FaceColor.PURPLE -> FacePalette(Color(0xFF9A72FF), Color(0xFF7650E8), Color(0xFFC1A9FF))
+    FaceColor.PINK -> FacePalette(Color(0xFFFF6FA7), Color(0xFFE84E88), Color(0xFFFFB0CE))
+    FaceColor.GOLD -> FacePalette(Color(0xFFFFB83F), Color(0xFFE79A22), Color(0xFFFFD889))
+}
+
+fun faceColorLabel(color: FaceColor): String = when (color) {
+    FaceColor.BLUE -> "Blue"
+    FaceColor.MINT -> "Mint"
+    FaceColor.PURPLE -> "Purple"
+    FaceColor.PINK -> "Pink"
+    FaceColor.GOLD -> "Gold"
 }
 
 private val VisageDarkColors = darkColorScheme(

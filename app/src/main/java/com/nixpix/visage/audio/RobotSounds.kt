@@ -22,7 +22,7 @@ class RobotSounds {
 
     enum class Sound {
         UI_TAP, LISTEN_START, LISTEN_STOP, THINK, EUREKA, HIT, EMBARRASSED,
-        TICKLE, LAUNCH, VISION, WEATHER, ERROR, BOOT, MESSAGE_SENT
+        TICKLE, LAUNCH, VISION, WEATHER, ERROR, BOOT, MESSAGE_SENT, CENSOR_BEEP
     }
 
     private enum class Wave { SINE, SQUARE, SAW, TRI }
@@ -113,6 +113,11 @@ class RobotSounds {
         }.toPcm()
         clips[Sound.MESSAGE_SENT] = Synth(90).apply {
             tone(0, 70, 880f, 1175f, 0.09f, Wave.SINE)
+        }.toPcm()
+        clips[Sound.CENSOR_BEEP] = Synth(760).apply {
+            tone(0, 740, 1680f, 1680f, 0.30f, Wave.SQUARE)
+            tone(0, 720, 2260f, 2260f, 0.08f, Wave.SINE)
+            noise(0, 22, 0.06f)
         }.toPcm()
     }
 

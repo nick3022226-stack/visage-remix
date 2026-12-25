@@ -107,7 +107,9 @@ fun VisageScreen(
                 mode = state.mode,
                 expression = state.expression,
                 event = state.faceEvent,
+                palette = facePalette(state.settings.faceColor),
                 onTap = vm::onFaceTapped,
+                onPet = vm::onFacePetted,
                 onCheekSwipe = vm::onCheekSwipe,
                 onHeadSwipe = vm::onHeadSwipe,
                 modifier = Modifier.fillMaxSize()
@@ -346,9 +348,9 @@ private fun CaptionPill(state: UiState, modifier: Modifier = Modifier) {
                         else -> Unit
                     }
                     Text(
-                        state.caption,
+                        if (state.languageWarning) "LANGUAGE DETECTED!" else state.caption,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = VisageColors.TextPrimary,
+                        color = if (state.languageWarning) Color(0xFFFF704F) else VisageColors.TextPrimary,
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis
                     )
