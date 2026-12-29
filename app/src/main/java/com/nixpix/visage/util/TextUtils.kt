@@ -36,7 +36,7 @@ object CommandParser {
     )
 
     private val sleepRegex = Regex(
-        """^(?:(?:hey\s+|ok\s+|okay\s+)?visage[,\s]+)?(?:stop|sleep|goodbye|good\s*night|bye(?: bye)?|shut up|be quiet|stop listening|that'?s all|never ?mind)(?:\s+visage)?[\s!.,]*$""",
+        """^(?:(?:hey\s+|ok\s+|okay\s+)?visage[,\s]+)?(?:go to sleep|go sleep|enter sleep mode|sleep mode|time for bed|bedtime|stop|sleep|goodbye|good\s*night|bye(?: bye)?|shut up|be quiet|stop listening|that'?s all|never ?mind)(?:\s+visage)?[\s!.,]*$""",
         RegexOption.IGNORE_CASE
     )
 

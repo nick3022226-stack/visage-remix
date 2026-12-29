@@ -1,10 +1,13 @@
 package com.nixpix.visage.audio
 
+import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioFormat
+import android.media.MediaPlayer
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import com.nixpix.visage.R
 import kotlin.math.PI
 import kotlin.math.asin
 import kotlin.math.exp
@@ -15,14 +18,16 @@ import kotlin.math.sin
 import kotlin.random.Random
 
 /**
- * Tiny procedural synth for Visage's robotic personality. Every earcon is generated
- * locally as PCM at startup — no audio assets, no network, no licensing baggage.
+ * Tiny local sound engine for Visage's robotic personality. Earcons are synthesized as
+ * PCM at startup, with the supplied robotic purr clip bundled as a raw Android resource.
  */
-class RobotSounds {
+class RobotSounds(context: Context) {
+
+    private val appContext = context.applicationContext
 
     enum class Sound {
-        UI_TAP, LISTEN_START, LISTEN_STOP, THINK, EUREKA, HIT, EMBARRASSED,
-        TICKLE, LAUNCH, VISION, WEATHER, ERROR, BOOT, MESSAGE_SENT, CENSOR_BEEP
+        UI_TAP, LISTEN_START, LISTEN_STOP, THINK, EUREKA, HIT, EMBARRASSED, PURR,
+        TICKLE, LAUNCH, VISION, WEATHER, ERROR, BOOT, MESSAGE_SENT, CENSOR_BEEP, SLEEP
     }
 
     private enum class Wave { SINE, SQUARE, SAW, TRI }
@@ -31,6 +36,8 @@ class RobotSounds {
     private val clips = HashMap<Sound, ShortArray>()
     private val liveTracks = ArrayList<AudioTrack>()
     private var thinkTrack: AudioTrack? = null
+    private var sleepTrack: AudioTrack? = null
+    private var purrPlayer: MediaPlayer? = null
     private var released = false
 
     init {
@@ -52,6 +59,11 @@ class RobotSounds {
             tone(150, 90, 660f, 587f, 0.11f, Wave.TRI, vibratoHz = 19f, vibratoDepth = 12f)
             // 600 ms of silence makes the loop feel like a gentle processing pulse.
         }.toPcm()
+        clips[Sound.SLEEP] = Synth(2600).apply {
+            // Soft low tones swell like a tiny robot's slow, sleepy breathing.
+            tone(0, 2380, 62f, 68f, 0.075f, Wave.SINE, vibratoHz = 0.22f, vibratoDepth = 2.2f, ringHz = 0.22f, ringMix = 0.45f)
+            tone(0, 2380, 124f, 136f, 0.026f, Wave.SINE, vibratoHz = 0.22f, vibratoDepth = 3f, ringHz = 0.22f, ringMix = 0.45f)
+        }.toPcm()
         clips[Sound.EUREKA] = Synth(680).apply {
             val notes = floatArrayOf(523.25f, 659.25f, 783.99f, 1046.5f)
             for ((i, f) in notes.withIndex()) {
@@ -71,6 +83,12 @@ class RobotSounds {
             tone(0, 190, 420f, 560f, 0.16f, Wave.SINE, vibratoHz = 6f, vibratoDepth = 14f)
             tone(150, 200, 560f, 660f, 0.15f, Wave.TRI, vibratoHz = 7f, vibratoDepth = 16f)
             tone(320, 230, 880f, 680f, 0.07f, Wave.SQUARE, vibratoHz = 11f, vibratoDepth = 24f)
+        }.toPcm()
+        clips[Sound.PURR] = Synth(1250).apply {
+            // Low warm tones with a gentle electronic flutter to suggest a tiny robot purr.
+            tone(0, 1180, 54f, 62f, 0.34f, Wave.SINE, vibratoHz = 3f, vibratoDepth = 1.4f, ringHz = 26f, ringMix = 0.76f)
+            tone(0, 1180, 108f, 124f, 0.17f, Wave.TRI, vibratoHz = 5f, vibratoDepth = 2.2f, ringHz = 26f, ringMix = 0.70f)
+            tone(20, 1120, 216f, 248f, 0.065f, Wave.SINE, vibratoHz = 9f, vibratoDepth = 4f, ringHz = 26f, ringMix = 0.56f)
         }.toPcm()
         clips[Sound.TICKLE] = Synth(590).apply {
             val seq = arrayOf(
@@ -123,6 +141,7 @@ class RobotSounds {
 
     fun play(sound: Sound, volume: Float = 1f) {
         if (released) return
+        if (sound == Sound.PURR && playBundledPurr(volume)) return
         val pcm = clips[sound] ?: return
         try {
             val track = buildTrack(pcm) ?: return
@@ -136,6 +155,37 @@ class RobotSounds {
                 liveTracks.remove(track)
             }, durationMs)
         } catch (_: Throwable) { /* audio is a nicety, never a crash */ }
+    }
+
+    private fun playBundledPurr(volume: Float): Boolean {
+        stopPurr()
+        return try {
+            val player = MediaPlayer.create(appContext, R.raw.robotic_purr) ?: return false
+            purrPlayer = player
+            player.setAudioAttributes(
+                AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+            )
+            player.setVolume(volume.coerceIn(0f, 1f), volume.coerceIn(0f, 1f))
+            player.setOnCompletionListener { completed ->
+                if (purrPlayer === completed) purrPlayer = null
+                runCatching { completed.release() }
+            }
+            player.start()
+            true
+        } catch (_: Throwable) {
+            stopPurr()
+            false
+        }
+    }
+
+    private fun stopPurr() {
+        val player = purrPlayer ?: return
+        purrPlayer = null
+        runCatching { if (player.isPlaying) player.stop() }
+        runCatching { player.release() }
     }
 
     fun startThinkingLoop() {
@@ -160,8 +210,33 @@ class RobotSounds {
         }
     }
 
-    fun stopAll() {
+    fun startSleepingLoop() {
+        if (released) return
+        stopSleepingLoop()
         stopThinkingLoop()
+        val pcm = clips[Sound.SLEEP] ?: return
+        try {
+            val track = buildTrack(pcm) ?: return
+            track.setVolume(0.18f)
+            track.setLoopPoints(0, pcm.size, -1)
+            sleepTrack = track
+            track.play()
+        } catch (_: Throwable) { /* optional ambience must never crash the app */ }
+    }
+
+    fun stopSleepingLoop() {
+        val t = sleepTrack
+        sleepTrack = null
+        if (t != null) {
+            runCatching { t.stop() }
+            runCatching { t.release() }
+        }
+    }
+
+    fun stopAll() {
+        stopPurr()
+        stopThinkingLoop()
+        stopSleepingLoop()
         val copy = liveTracks.toList()
         liveTracks.clear()
         for (t in copy) {

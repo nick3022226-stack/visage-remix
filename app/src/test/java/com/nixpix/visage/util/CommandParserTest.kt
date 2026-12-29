@@ -58,6 +58,10 @@ class CommandParserTest {
         assertTrue(CommandParser.isTimeQuery("what time is it?"))
         assertTrue(CommandParser.isJokeRequest("tell me a joke"))
         assertTrue(CommandParser.isSleepCommand("good night Visage"))
+        assertTrue(CommandParser.isSleepCommand("Hey Visage, go to sleep"))
+        assertTrue(CommandParser.isSleepCommand("enter sleep mode"))
+        assertTrue(CommandParser.isSleepCommand("bedtime"))
+        assertFalse(CommandParser.isSleepCommand("I had a good night's sleep"))
         assertTrue(CommandParser.isLaugh("haha"))
         assertFalse(CommandParser.isGreeting("hello, open YouTube"))
     }

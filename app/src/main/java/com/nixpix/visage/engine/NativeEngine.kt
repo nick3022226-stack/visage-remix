@@ -27,7 +27,7 @@ object NativeEngine {
     external fun nativeUnloadVision()
 
     external fun nativeLoadTts(codecPath: String, backbonePath: String, nThreads: Int): String
-    external fun nativeSynthesizeTts(text: String): FloatArray?
+    external fun nativeSynthesizeTts(text: String, referenceAudioPath: String, referenceText: String): FloatArray?
     external fun nativeTtsSampleRate(): Int
     external fun nativeTtsLastError(): String
     external fun nativeUnloadTts()

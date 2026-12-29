@@ -2,10 +2,14 @@ package com.nixpix.visage
 
 import android.Manifest
 import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color as AndroidColor
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
 import android.os.SystemClock
+import android.provider.Settings
 import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
@@ -15,7 +19,6 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -64,30 +67,41 @@ class MainActivity : ComponentActivity() {
                 val micPermissionLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission()
                 ) { granted -> vm.onMicPermissionResult(granted) }
+                val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission()
+                ) { granted -> vm.onNotificationPermissionResult(granted) }
 
                 LaunchedEffect(Unit) {
                     activeViewModel = vm
                     vm.permissionRequester = { micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO) }
+                    vm.notificationPermissionRequester = {
+                        if (Build.VERSION.SDK_INT >= 33) notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    vm.exactAlarmAccessRequester = {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                            startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName")))
+                        }
+                    }
+                    vm.refreshScheduleAlarms()
+                    vm.onAppForegrounded()
                 }
                 DisposableEffect(Unit) {
                     onDispose {
                         vm.permissionRequester = null
+                        vm.notificationPermissionRequester = null
+                        vm.exactAlarmAccessRequester = null
                         if (activeViewModel === vm) activeViewModel = null
                     }
                 }
 
-                val galleryLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.PickVisualMedia()
-                ) { uri -> if (uri != null) vm.onImagePicked(uri) }
-
-                val legacyGalleryLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.GetContent()
-                ) { uri -> if (uri != null) vm.onImagePicked(uri) }
-
                 var pendingCameraFile by remember { mutableStateOf<File?>(null) }
                 val cameraLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.TakePicture()
-                ) { success -> vm.onCameraResult(pendingCameraFile, success) }
+                ) { success ->
+                    val capturedFile = pendingCameraFile
+                    pendingCameraFile = null
+                    vm.onCameraResult(capturedFile, success)
+                }
 
                 val hasCamera = remember {
                     context.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
@@ -95,22 +109,9 @@ class MainActivity : ComponentActivity() {
 
                 VisageScreen(
                     vm = vm,
-                    onPickGallery = {
-                        try {
-                            galleryLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                            )
-                        } catch (_: Throwable) {
-                            try {
-                                legacyGalleryLauncher.launch("image/*")
-                            } catch (_: Throwable) {
-                                vm.onImageError("No gallery app is available on this phone.")
-                            }
-                        }
-                    },
                     onTakePhoto = {
                         if (!hasCamera) {
-                            vm.onImageError("No camera was found on this phone. Pick a photo from your gallery instead.")
+                            vm.onImageError("No camera was found on this phone, so I couldn't open my vision camera.")
                         } else {
                             try {
                                 val file = vm.newCameraFile()
@@ -122,7 +123,7 @@ class MainActivity : ComponentActivity() {
                                 pendingCameraFile = file
                                 cameraLauncher.launch(uri)
                             } catch (_: Throwable) {
-                                vm.onImageError("The camera couldn't start. Pick a photo from your gallery instead.")
+                                vm.onImageError("The vision camera couldn't start. Please try again.")
                             }
                         }
                     }
@@ -133,6 +134,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        activeViewModel?.onAppForegrounded()
+        activeViewModel?.refreshScheduleAlarms()
         val manager = sensorManager ?: return
         val sensor = manager.getDefaultSensor(Sensor.TYPE_LINEAR_ACCELERATION)
             ?: manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
@@ -142,6 +145,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onPause() {
+        activeViewModel?.onAppBackgrounded()
         sensorManager?.unregisterListener(shakeListener)
         shakeDetector.reset()
         super.onPause()

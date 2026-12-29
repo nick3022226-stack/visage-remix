@@ -13,22 +13,22 @@ import java.net.URL
 import java.security.MessageDigest
 import kotlin.coroutines.coroutineContext
 
-/** Downloads the official, matching Chatterbox F32 pair; synthesis itself is fully offline. */
-class ChatterboxModelStore(context: Context) {
+/** Downloads the codec.cpp phone-optimized Qwen3-TTS Base model pair; inference is offline. */
+class QwenTtsModelStore(context: Context) {
     data class ModelFile(val file: File, val sha256: String, val bytes: Long, val url: String)
 
     private val appContext = context.applicationContext
-    val directory: File get() = File(appContext.filesDir, "models/chatterbox-f32")
+    val directory: File get() = File(appContext.filesDir, "models/qwen3-tts-base")
 
     companion object {
-        const val BACKBONE_NAME = "chatterbox-mtl-f32.gguf"
-        const val CODEC_NAME = "codec-f32.gguf"
-        const val TOTAL_BYTES = 3_216_141_856L
-        private const val BACKBONE_BYTES = 2_023_624_064L
-        private const val CODEC_BYTES = 1_192_517_792L
-        private const val BACKBONE_SHA256 = "2d950445ab247986ad5a943eedd1dc3c94dfa4c811a212939ce36fe520cf0494"
-        private const val CODEC_SHA256 = "6c42266f2a3f5a579476070b5bda9dfaa9db880662a8f126c9d426a9b403bf1a"
-        private const val BASE_URL = "https://huggingface.co/BricksDisplay/Chatterbox-Multilingual-TTS-GGUF/resolve/main/"
+        const val BACKBONE_NAME = "qwen3-tts-0.6b-q4_0.gguf"
+        const val CODEC_NAME = "codec-q8_0-lm-q4_k_m.gguf"
+        const val TOTAL_BYTES = 1_063_786_976L
+        private const val BACKBONE_BYTES = 381_561_568L
+        private const val CODEC_BYTES = 682_225_408L
+        private const val BACKBONE_SHA256 = "8a6b644bafd7b3b95b6e9b0125d72de87626770ad559ab9b1f788ac867718679"
+        private const val CODEC_SHA256 = "1689a633900cf5ceb3ed1c743350510b4acd0f87aa059c434c5bd8d48fa6b5c9"
+        private const val BASE_URL = "https://huggingface.co/BricksDisplay/Qwen3-TTS-12Hz-0.6B-GGUF/resolve/main/"
 
         fun specs(directory: File): List<ModelFile> = listOf(
             ModelFile(
@@ -42,20 +42,18 @@ class ChatterboxModelStore(context: Context) {
         )
     }
 
-    fun isInstalled(): Boolean {
-        val files = specs(directory)
-        return File(directory, ".f32-pair-verified").isFile && files.all { file ->
-            file.file.isFile && file.file.length() == file.bytes &&
-                runCatching { File(file.file.path + ".sha256").readText().trim() == file.sha256 }.getOrDefault(false)
+    fun isInstalled(): Boolean =
+        File(directory, ".qwen-pair-verified").isFile && specs(directory).all { model ->
+            model.file.isFile && model.file.length() == model.bytes &&
+                runCatching { File(model.file.path + ".sha256").readText().trim() == model.sha256 }.getOrDefault(false)
         }
-    }
 
     fun backboneFile(): File = File(directory, BACKBONE_NAME)
     fun codecFile(): File = File(directory, CODEC_NAME)
 
     suspend fun install(onProgress: (String, Float) -> Unit) = withContext(Dispatchers.IO) {
         if (!directory.exists() && !directory.mkdirs()) {
-            throw IOException("Could not create the private Chatterbox model folder.")
+            throw IOException("Could not create the private Qwen TTS model folder.")
         }
         val files = specs(directory)
         val missingBytes = files.sumOf { model ->
@@ -66,20 +64,18 @@ class ChatterboxModelStore(context: Context) {
         }
         val available = StatFs(directory.absolutePath).availableBytes
         if (available < missingBytes + 128L * 1024 * 1024) {
-            throw IOException("Chatterbox F32 needs about 3.2 GB free for its two separate model files, plus temporary space.")
+            throw IOException("Qwen3-TTS phone model needs about 1.1 GB free, plus temporary space.")
         }
 
         var completed = files.filter(::isVerified).sumOf { it.bytes }
-        onProgress("Preparing local Chatterbox F32…", (completed.toFloat() / TOTAL_BYTES).coerceIn(0f, 1f))
+        onProgress("Preparing Qwen3-TTS Base…", (completed.toFloat() / TOTAL_BYTES).coerceIn(0f, 1f))
         for (model in files) {
             coroutineContext.ensureActive()
             if (isVerified(model)) continue
             val part = File(model.file.path + ".part")
             download(model, part) { downloaded ->
-                onProgress(
-                    if (model.file.name == CODEC_NAME) "Downloading matching F32 codec…" else "Downloading Chatterbox F32 voice model…",
-                    ((completed + downloaded).toFloat() / TOTAL_BYTES).coerceIn(0f, 1f)
-                )
+                val label = if (model.file.name == CODEC_NAME) "Downloading Qwen audio codec…" else "Downloading Qwen voice model…"
+                onProgress(label, ((completed + downloaded).toFloat() / TOTAL_BYTES).coerceIn(0f, 1f))
             }
             val actualHash = sha256(part)
             if (part.length() != model.bytes || !actualHash.equals(model.sha256, ignoreCase = true)) {
@@ -95,8 +91,8 @@ class ChatterboxModelStore(context: Context) {
             completed += model.bytes
             onProgress("Verified ${model.file.name}", (completed.toFloat() / TOTAL_BYTES).coerceIn(0f, 1f))
         }
-        File(directory, ".f32-pair-verified").writeText("$BACKBONE_SHA256\n$CODEC_SHA256\n")
-        onProgress("Chatterbox F32 is ready for offline speech.", 1f)
+        File(directory, ".qwen-pair-verified").writeText("$BACKBONE_SHA256\n$CODEC_SHA256\n")
+        onProgress("Qwen3-TTS Base is ready for offline voice cloning.", 1f)
     }
 
     fun remove() {
@@ -121,13 +117,13 @@ class ChatterboxModelStore(context: Context) {
             connectTimeout = 20_000
             readTimeout = 60_000
             requestMethod = "GET"
-            setRequestProperty("User-Agent", "Visage-Android/2.1.0")
+            setRequestProperty("User-Agent", "Visage-Android/3.2.8")
             setRequestProperty("Accept-Encoding", "identity")
             if (offset > 0L) setRequestProperty("Range", "bytes=$offset-")
         }
         try {
             val status = connection.responseCode
-            if (status !in 200..299) throw IOException("Model download failed with HTTP $status.")
+            if (status !in 200..299) throw IOException("Qwen model download failed with HTTP $status.")
             val append = offset > 0L && status == HttpURLConnection.HTTP_PARTIAL
             if (!append) {
                 offset = 0L

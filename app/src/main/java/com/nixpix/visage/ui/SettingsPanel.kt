@@ -1,6 +1,8 @@
 package com.nixpix.visage.ui
 
 import android.os.Build
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,14 +58,41 @@ import androidx.compose.ui.unit.sp
 import com.nixpix.visage.model.FaceColor
 import com.nixpix.visage.model.UiState
 import com.nixpix.visage.vm.VisageViewModel
+import java.time.LocalTime
 
 @Composable
 fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modifier) {
     val keyboard = LocalSoftwareKeyboardController.current
     val settings = state.settings
+    val voiceSamplePicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) vm.importVoiceSample(uri)
+    }
     var cityText by rememberSaveable { mutableStateOf(settings.cityOverride.orEmpty()) }
+    var sampleTranscript by rememberSaveable { mutableStateOf(settings.voiceSampleTranscript) }
+    var preferredName by rememberSaveable { mutableStateOf(settings.userName) }
+    var memoryText by rememberSaveable { mutableStateOf("") }
+    var morningTimeText by rememberSaveable {
+        mutableStateOf("${settings.morningAnnouncementHour.toString().padStart(2, '0')}:${settings.morningAnnouncementMinute.toString().padStart(2, '0')}")
+    }
+    var morningTimeError by rememberSaveable { mutableStateOf("") }
+    var bedtimeTimeText by rememberSaveable {
+        mutableStateOf("${settings.bedtimeSleepHour.toString().padStart(2, '0')}:${settings.bedtimeSleepMinute.toString().padStart(2, '0')}")
+    }
+    var bedtimeTimeError by rememberSaveable { mutableStateOf("") }
     LaunchedEffect(settings.cityOverride) {
         cityText = settings.cityOverride.orEmpty()
+    }
+    LaunchedEffect(settings.voiceSampleTranscript) {
+        sampleTranscript = settings.voiceSampleTranscript
+    }
+    LaunchedEffect(settings.userName) {
+        preferredName = settings.userName
+    }
+    LaunchedEffect(settings.morningAnnouncementHour, settings.morningAnnouncementMinute) {
+        morningTimeText = "${settings.morningAnnouncementHour.toString().padStart(2, '0')}:${settings.morningAnnouncementMinute.toString().padStart(2, '0')}"
+    }
+    LaunchedEffect(settings.bedtimeSleepHour, settings.bedtimeSleepMinute) {
+        bedtimeTimeText = "${settings.bedtimeSleepHour.toString().padStart(2, '0')}:${settings.bedtimeSleepMinute.toString().padStart(2, '0')}"
     }
 
     Column(
@@ -125,6 +154,12 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     checked = settings.ttsEnabled,
                     onCheckedChange = vm::setTtsEnabled
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 6.dp),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    PillButton("Test voice", vm::testVoiceOutput, accent = VisageColors.Mint)
+                }
                 Hairline()
                 ToggleRow(
                     title = "Robotic voice",
@@ -147,6 +182,151 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     checked = settings.handsFree,
                     onCheckedChange = vm::setHandsFree
                 )
+                Hairline()
+                ToggleRow(
+                    title = "Hey Visage wake word",
+                    subtitle = "Say “Hey Visage” to hear a greeting and start talking",
+                    checked = settings.wakeWordEnabled,
+                    onCheckedChange = vm::setWakeWordEnabled
+                )
+                Column(Modifier.padding(bottom = 10.dp)) {
+                    Text(
+                        "Wake listening runs only while this app is open and the switch is on. Visage prefers Android's on-device recognizer when available; otherwise the phone's speech service may process audio. Visage does not save microphone audio.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VisageColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(7.dp))
+                    Text(
+                        if (state.isWakeWordListening) "Wake word is active — say “Hey Visage.”" else "Wake listening resumes when this panel closes; microphone permission is required.",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (state.isWakeWordListening) VisageColors.Mint else VisageColors.TextDim
+                    )
+                }
+                Hairline()
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text(
+                        "Your name",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = VisageColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Saved only on this phone. Visage uses it for “I'm here, [name]” and remembers it after restart.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VisageColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(
+                            value = preferredName,
+                            onValueChange = { preferredName = it.take(40) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x9910182B))
+                                .border(1.dp, VisageColors.GlassBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = VisageColors.TextPrimary),
+                            cursorBrush = SolidColor(VisageColors.BlueLight),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                vm.setUserName(preferredName)
+                                keyboard?.hide()
+                            }),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (preferredName.isEmpty()) Text("Your name", style = MaterialTheme.typography.bodyMedium, color = VisageColors.TextDim)
+                                    inner()
+                                }
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PillButton(
+                            "Save name",
+                            {
+                                vm.setUserName(preferredName)
+                                keyboard?.hide()
+                            },
+                            filled = true,
+                            accent = VisageColors.Mint
+                        )
+                    }
+                }
+                Hairline()
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text(
+                        "Voice cloning sample",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = VisageColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        "Visage's reference voice is selected by default. You can replace it with a clear 2–30 second WAV recording; an exact transcript improves cloning. Audio stays on this phone. Only clone a voice you own or have permission to use.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VisageColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillButton(
+                            text = if (settings.voiceSamplePath == null) "Choose audio" else "Change audio",
+                            onClick = { voiceSamplePicker.launch(arrayOf("audio/*")) },
+                            filled = true,
+                            accent = VisageColors.Mint
+                        )
+                        if (!settings.voiceSampleIsDefault) {
+                            PillButton("Use Visage voice", vm::useVisageVoiceSample, accent = VisageColors.Mint)
+                        }
+                    }
+                    if (settings.voiceSamplePath != null) {
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            if (settings.voiceSampleIsDefault) {
+                                "Visage reference voice selected · cloned by Qwen3-TTS"
+                            } else {
+                                "Custom reference audio selected · cloned by Qwen3-TTS"
+                            },
+                            style = MaterialTheme.typography.labelSmall,
+                            color = VisageColors.Mint
+                        )
+                        Spacer(Modifier.height(7.dp))
+                        Text("Reference transcript (optional)", style = MaterialTheme.typography.labelSmall, color = VisageColors.TextSecondary)
+                        Spacer(Modifier.height(4.dp))
+                        BasicTextField(
+                            value = sampleTranscript,
+                            onValueChange = {
+                                sampleTranscript = it.take(1000)
+                                vm.setVoiceSampleTranscript(sampleTranscript)
+                            },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x9910182B))
+                                .border(1.dp, VisageColors.GlassBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 11.dp, vertical = 9.dp),
+                            textStyle = MaterialTheme.typography.bodySmall.copy(color = VisageColors.TextPrimary),
+                            cursorBrush = SolidColor(VisageColors.BlueLight),
+                            minLines = 2,
+                            maxLines = 4,
+                            decorationBox = { inner ->
+                                Box {
+                                    if (sampleTranscript.isEmpty()) {
+                                        Text("Type the words spoken in the reference clip", style = MaterialTheme.typography.bodySmall, color = VisageColors.TextDim)
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                    }
+                    state.voiceSampleStatus?.takeIf { it.isNotBlank() }?.let { status ->
+                        Spacer(Modifier.height(5.dp))
+                        Text(
+                            status,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (status.contains("could not", true) || status.contains("choose", true) || status.contains("unsupported", true)) VisageColors.Coral else VisageColors.TextDim
+                        )
+                    }
+                }
             }
             if (!state.ttsAvailable) {
                 Spacer(Modifier.height(8.dp))
@@ -155,6 +335,155 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
             if (!state.speechAvailable) {
                 Spacer(Modifier.height(8.dp))
                 InfoNote("No speech recognizer is available on this phone. You can still type; install a recognition service or offline language pack to talk.", VisageColors.Warning)
+            }
+
+            Spacer(Modifier.height(16.dp))
+            SectionLabel("Schedule & reminders")
+            Spacer(Modifier.height(6.dp))
+            SettingsCard {
+                ToggleRow(
+                    title = "Event reminders",
+                    subtitle = "Notify me before events saved on this phone",
+                    checked = settings.scheduleRemindersEnabled,
+                    onCheckedChange = vm::setScheduleRemindersEnabled
+                )
+                if (settings.scheduleRemindersEnabled) {
+                    Column(Modifier.padding(bottom = 10.dp)) {
+                        Text("Reminder lead time", style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold), color = VisageColors.TextPrimary)
+                        Spacer(Modifier.height(6.dp))
+                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            listOf(5, 10, 15, 30, 60).forEach { minutes ->
+                                PillButton(
+                                    text = if (minutes == 60) "1 hr" else "$minutes min",
+                                    onClick = { vm.setScheduleReminderLeadMinutes(minutes) },
+                                    filled = settings.scheduleReminderLeadMinutes == minutes,
+                                    accent = VisageColors.Mint
+                                )
+                            }
+                        }
+                    }
+                }
+                Hairline()
+                ToggleRow(
+                    title = "Morning spoken schedule",
+                    subtitle = "Use Android text-to-speech to read today's events",
+                    checked = settings.morningAnnouncementEnabled,
+                    onCheckedChange = vm::setMorningAnnouncementEnabled
+                )
+                if (settings.morningAnnouncementEnabled) {
+                    Column(Modifier.padding(bottom = 10.dp)) {
+                        Text("Announcement time · device local time", style = MaterialTheme.typography.bodySmall, color = VisageColors.TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicTextField(
+                                value = morningTimeText,
+                                onValueChange = { morningTimeText = it.take(5); morningTimeError = "" },
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                    .background(Color(0x9910182B)).border(1.dp, VisageColors.GlassBorder, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = VisageColors.TextPrimary),
+                                cursorBrush = SolidColor(VisageColors.BlueLight),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    val parsed = runCatching { LocalTime.parse(morningTimeText) }.getOrNull()
+                                    if (parsed == null) morningTimeError = "Use 24-hour HH:mm, for example 08:00 or 17:30."
+                                    else { vm.setMorningAnnouncementTime(parsed.hour, parsed.minute); morningTimeError = "" }
+                                    keyboard?.hide()
+                                }),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (morningTimeText.isEmpty()) Text("HH:mm", style = MaterialTheme.typography.bodyMedium, color = VisageColors.TextDim)
+                                        inner()
+                                    }
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            PillButton("Save time", {
+                                val parsed = runCatching { LocalTime.parse(morningTimeText) }.getOrNull()
+                                if (parsed == null) morningTimeError = "Use 24-hour HH:mm, for example 08:00 or 17:30."
+                                else {
+                                    vm.setMorningAnnouncementTime(parsed.hour, parsed.minute)
+                                    morningTimeError = ""
+                                    keyboard?.hide()
+                                }
+                            }, filled = true, accent = VisageColors.Mint)
+                        }
+                        if (morningTimeError.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(morningTimeError, style = MaterialTheme.typography.bodySmall, color = VisageColors.Coral)
+                        }
+                    }
+                }
+                Hairline()
+                ToggleRow(
+                    title = "Automatic bedtime",
+                    subtitle = "Ease Visage into sleep at ${settings.bedtimeSleepHour.toString().padStart(2, '0')}:${settings.bedtimeSleepMinute.toString().padStart(2, '0')}",
+                    checked = settings.bedtimeSleepEnabled,
+                    onCheckedChange = vm::setBedtimeSleepEnabled
+                )
+                if (settings.bedtimeSleepEnabled) {
+                    Column(Modifier.padding(bottom = 10.dp)) {
+                        Text("Bedtime · device local time", style = MaterialTheme.typography.bodySmall, color = VisageColors.TextSecondary)
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            BasicTextField(
+                                value = bedtimeTimeText,
+                                onValueChange = { bedtimeTimeText = it.take(5); bedtimeTimeError = "" },
+                                modifier = Modifier.weight(1f).clip(RoundedCornerShape(13.dp))
+                                    .background(Color(0x9910182B)).border(1.dp, VisageColors.GlassBorder, RoundedCornerShape(13.dp))
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                textStyle = MaterialTheme.typography.bodyMedium.copy(color = VisageColors.TextPrimary),
+                                cursorBrush = SolidColor(VisageColors.BlueLight),
+                                singleLine = true,
+                                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                                keyboardActions = KeyboardActions(onDone = {
+                                    val parsed = runCatching { LocalTime.parse(bedtimeTimeText) }.getOrNull()
+                                    if (parsed == null) bedtimeTimeError = "Use 24-hour HH:mm, for example 22:00 or 23:30."
+                                    else { vm.setBedtimeSleepTime(parsed.hour, parsed.minute); bedtimeTimeError = "" }
+                                    keyboard?.hide()
+                                }),
+                                decorationBox = { inner ->
+                                    Box {
+                                        if (bedtimeTimeText.isEmpty()) Text("HH:mm", style = MaterialTheme.typography.bodyMedium, color = VisageColors.TextDim)
+                                        inner()
+                                    }
+                                }
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            PillButton("Save time", {
+                                val parsed = runCatching { LocalTime.parse(bedtimeTimeText) }.getOrNull()
+                                if (parsed == null) bedtimeTimeError = "Use 24-hour HH:mm, for example 22:00 or 23:30."
+                                else {
+                                    vm.setBedtimeSleepTime(parsed.hour, parsed.minute)
+                                    bedtimeTimeError = ""
+                                    keyboard?.hide()
+                                }
+                            }, filled = true, accent = VisageColors.Mint)
+                        }
+                        if (bedtimeTimeError.isNotBlank()) {
+                            Spacer(Modifier.height(4.dp))
+                            Text(bedtimeTimeError, style = MaterialTheme.typography.bodySmall, color = VisageColors.Coral)
+                        }
+                        Spacer(Modifier.height(6.dp))
+                        Text(
+                            "Automatic bedtime checks only while Visage is open in the foreground. When wake word is enabled and microphone permission is allowed, say “Hey Visage”; tap the face or microphone to wake Visage.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = VisageColors.TextSecondary
+                        )
+                    }
+                }
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    Text(
+                        "Reminders use Android alarms and notifications. If exact-alarm access or Android 13+ notification permission is off, reminders may be delayed or hidden. Morning speech uses the phone's system TTS; battery restrictions can affect background delivery.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VisageColors.TextSecondary
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                        Spacer(Modifier.height(6.dp))
+                        PillButton("Allow exact alarms in Android", vm::requestExactAlarmAccess, accent = VisageColors.BlueLight)
+                    }
+                }
             }
 
             Spacer(Modifier.height(16.dp))
@@ -248,13 +577,89 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
             SettingsCard {
                 Column(Modifier.padding(vertical = 10.dp)) {
                     Text(
+                        "Saved facts · ${state.memories.size}/12",
+                        style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
+                        color = VisageColors.TextPrimary
+                    )
+                    Spacer(Modifier.height(2.dp))
+                    Text(
+                        "Visage only saves facts when you ask it to remember them. Say “Remember that…” in chat or add one here. They stay on this phone and personalize replies.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = VisageColors.TextSecondary
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        BasicTextField(
+                            value = memoryText,
+                            onValueChange = { memoryText = it.take(180) },
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(Color(0x9910182B))
+                                .border(1.dp, VisageColors.GlassBorder, RoundedCornerShape(14.dp))
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = VisageColors.TextPrimary),
+                            cursorBrush = SolidColor(VisageColors.BlueLight),
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                            keyboardActions = KeyboardActions(onDone = {
+                                vm.addMemory(memoryText.trim())
+                                memoryText = ""
+                                keyboard?.hide()
+                            }),
+                            decorationBox = { inner ->
+                                Box {
+                                    if (memoryText.isEmpty()) {
+                                        Text("A fact Visage should remember", style = MaterialTheme.typography.bodyMedium, color = VisageColors.TextDim)
+                                    }
+                                    inner()
+                                }
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        PillButton(
+                            "Remember",
+                            {
+                                vm.addMemory(memoryText.trim())
+                                memoryText = ""
+                                keyboard?.hide()
+                            },
+                            filled = true
+                        )
+                    }
+                    if (state.memories.isNotEmpty()) {
+                        Spacer(Modifier.height(8.dp))
+                        state.memories.forEach { memory ->
+                            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                                Text(
+                                    memory,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = VisageColors.TextPrimary,
+                                    modifier = Modifier.weight(1f),
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                PillButton("Forget", { vm.removeMemory(memory) }, accent = VisageColors.Coral)
+                            }
+                            Spacer(Modifier.height(4.dp))
+                        }
+                        PillButton("Clear saved memories", { vm.clearMemories() }, accent = VisageColors.Coral)
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(8.dp))
+            SettingsCard {
+                Column(Modifier.padding(vertical = 10.dp)) {
+                    Text(
                         "Chat history",
                         style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.SemiBold),
                         color = VisageColors.TextPrimary
                     )
                     Spacer(Modifier.height(2.dp))
                     Text(
-                        "${state.messages.size} messages saved on this phone. Clearing wipes the chat bubbles and resets the local model's conversation memory.",
+                        "${state.messages.size} messages saved on this phone. Clearing removes the chat and short-term context; saved facts stay until you remove them.",
                         style = MaterialTheme.typography.bodySmall,
                         color = VisageColors.TextSecondary
                     )
@@ -272,7 +677,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     Spacer(Modifier.height(7.dp))
                     ModelRow("Vision", "SmolVLM-500M-Instruct · Q4_K_M + Q8 projector · ~380 MB")
                     Spacer(Modifier.height(7.dp))
-                    ModelRow("Speech", "Chatterbox multilingual TTS · F32 + separate codec · ~3.0 GiB")
+                    ModelRow("Speech", "Qwen3-TTS Base · phone-optimized Q4 + codec · ~1.0 GiB")
                     Spacer(Modifier.height(7.dp))
                     ModelRow("Runtime", "llama.cpp + libmtmd · arm64-v8a · ${Runtime.getRuntime().availableProcessors()} CPU cores")
                     Spacer(Modifier.height(7.dp))
@@ -282,15 +687,15 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     Spacer(Modifier.height(7.dp))
                     if (state.ttsModelInstalled) {
                         ToggleRow(
-                            title = "Use Chatterbox neural TTS",
-                            subtitle = "Local F32 voice model; the existing offline Android voice remains the fallback",
-                            checked = settings.useChatterboxTts,
+                            title = "Use Qwen3-TTS voice cloning",
+                            subtitle = "Clones the selected reference audio locally; Android TTS remains the fallback",
+                            checked = settings.useQwenTts,
                             enabled = !state.ttsModelDownloading,
-                            onCheckedChange = vm::setChatterboxTtsEnabled
+                            onCheckedChange = vm::setQwenTtsEnabled
                         )
                     } else {
                         Text(
-                            "The two matching F32 files download separately on request. After download, speech is generated on this phone with no network connection. Requires about 3.2 GB of storage and a high-memory device; Android offline TTS remains available.",
+                            "Download the matching phone-optimized model and codec (~1.1 GB total). Visage's built-in reference voice is already selected; after download, Qwen3-TTS cloning turns on automatically and runs offline. Android offline TTS remains available as fallback.",
                             style = MaterialTheme.typography.bodySmall,
                             color = VisageColors.TextSecondary
                         )
@@ -313,10 +718,10 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            PillButton("Pause", vm::cancelChatterboxDownload, accent = VisageColors.Coral)
+                            PillButton("Pause", vm::cancelQwenDownload, accent = VisageColors.Coral)
                         }
                     } else if (!state.ttsModelInstalled) {
-                        PillButton("Download Chatterbox F32 pair · 3.2 GB", vm::downloadChatterboxModels, filled = true)
+                        PillButton("Download Qwen3-TTS pair · 1.1 GB", vm::downloadQwenModels, filled = true)
                     }
                     val ttsStatus = state.ttsModelStatus
                     if (!ttsStatus.isNullOrBlank() && !state.ttsModelDownloading) {
@@ -331,7 +736,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
                     Hairline()
                     Spacer(Modifier.height(9.dp))
                     Text(
-                        "No account, API keys or telemetry. Chat, vision and speech synthesis run on your phone. Forecast lookups, rough IP-based location and the optional first-time Chatterbox model download use the internet.",
+                        "No account, API keys or telemetry. Chat, vision and speech synthesis run on your phone. Forecast lookups, rough IP-based location and the optional first-time Qwen3-TTS model download use the internet.",
                         style = MaterialTheme.typography.bodySmall,
                         color = VisageColors.TextSecondary
                     )
@@ -355,7 +760,7 @@ fun SettingsPanel(state: UiState, vm: VisageViewModel, modifier: Modifier = Modi
 
             Spacer(Modifier.height(16.dp))
             Text(
-                "Visage 3.1.2 · Remastered local AI companion",
+                "Visage 3.4.0 · Remastered local AI companion",
                 style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.5.sp, fontSize = 9.sp),
                 color = VisageColors.TextDim,
                 modifier = Modifier.fillMaxWidth(),

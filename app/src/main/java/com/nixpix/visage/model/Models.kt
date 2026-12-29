@@ -4,20 +4,20 @@ import java.util.Locale
 
 enum class BootPhase { COPYING, LOADING, READY, ERROR }
 
-enum class VisageMode { BOOTING, IDLE, LISTENING, THINKING, VISION, EUREKA, SPEAKING }
+enum class VisageMode { BOOTING, IDLE, LISTENING, THINKING, VISION, EUREKA, SPEAKING, SLEEPING }
 
 enum class FaceColor { BLUE, MINT, PURPLE, PINK, GOLD }
 
 enum class FaceExpression {
     IDLE, LISTENING, THINKING, EUREKA, SPEAKING, HAPPY,
-    EMBARRASSED, TICKLED, HIT, LAUNCHING, VISION, WEATHER, DIZZY
+    EMBARRASSED, TICKLED, HIT, LAUNCHING, VISION, WEATHER, DIZZY, SLEEPING
 }
 
-enum class Overlay { NONE, CHAT, FORECAST, SETTINGS }
+enum class Overlay { NONE, CHAT, FORECAST, SETTINGS, SCHEDULE }
 
 enum class Sender { USER, VISAGE }
 
-enum class FaceEventType { HIT, CHEEK, HEAD, DIZZY_SHAKE, EUREKA, LAUNCH, VISION, LISTENING_START, SPEAKING_START, WEATHER, ERROR, BOOT, CENSOR_WARNING }
+enum class FaceEventType { HIT, CHEEK, HEAD, HEAD_PET, FEED, DIZZY_SHAKE, EUREKA, LAUNCH, VISION, CAMERA_HANDOFF, LISTENING_START, SPEAKING_START, WEATHER, ERROR, BOOT, CENSOR_WARNING, SLEEP_START, SLEEP_WAKE }
 
 data class FaceEvent(
     val id: Long,
@@ -39,11 +39,24 @@ data class VisageSettings(
     val ttsEnabled: Boolean = true,
     val sfxEnabled: Boolean = true,
     val handsFree: Boolean = true,
+    val wakeWordEnabled: Boolean = true,
+    val userName: String = "Nick",
     val droidVoice: Boolean = false,
-    val useChatterboxTts: Boolean = false,
+    val useQwenTts: Boolean = false,
+    val voiceSamplePath: String? = null,
+    val voiceSampleTranscript: String = "",
+    val voiceSampleIsDefault: Boolean = false,
     val useFahrenheit: Boolean = false,
     val cityOverride: String? = null,
-    val faceColor: FaceColor = FaceColor.BLUE
+    val faceColor: FaceColor = FaceColor.BLUE,
+    val scheduleRemindersEnabled: Boolean = true,
+    val scheduleReminderLeadMinutes: Int = 10,
+    val morningAnnouncementEnabled: Boolean = false,
+    val morningAnnouncementHour: Int = 8,
+    val morningAnnouncementMinute: Int = 0,
+    val bedtimeSleepEnabled: Boolean = false,
+    val bedtimeSleepHour: Int = 22,
+    val bedtimeSleepMinute: Int = 0
 )
 
 enum class WeatherKind { CLEAR, PARTLY, CLOUDY, FOG, DRIZZLE, RAIN, SNOW, STORM }
@@ -101,11 +114,14 @@ data class UiState(
     val faceEvent: FaceEvent? = null,
 
     val messages: List<ChatMessage> = emptyList(),
+    val memories: List<String> = emptyList(),
     val overlay: Overlay = Overlay.NONE,
     val inputText: String = "",
 
     val partialTranscript: String = "",
-    val caption: String = "Tap the mic and talk to me.",
+    val cameraCaptureRequested: Boolean = false,
+    val feedableFood: String? = null,
+    val caption: String = "Tap the mic, ask me to look at something, and I'll open the vision camera after you speak.",
     val captionVisible: Boolean = true,
     val languageWarning: Boolean = false,
 
@@ -113,6 +129,7 @@ data class UiState(
     val weather: WeatherData? = null,
     val weatherLoading: Boolean = false,
     val weatherError: String? = null,
+    val scheduleEvents: List<com.nixpix.visage.schedule.ScheduleEvent> = emptyList(),
 
     val engineReady: Boolean = false,
     val visionLoading: Boolean = false,
@@ -122,9 +139,11 @@ data class UiState(
     val ttsModelDownloading: Boolean = false,
     val ttsModelProgress: Float = 0f,
     val ttsModelStatus: String? = null,
+    val voiceSampleStatus: String? = null,
     val speechAvailable: Boolean = true,
     val lastUserWasVoice: Boolean = false,
     val isAutoListening: Boolean = false,
+    val isWakeWordListening: Boolean = false,
     val banner: String? = null
 )
 

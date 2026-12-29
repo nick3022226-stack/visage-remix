@@ -5,9 +5,11 @@
 #include <algorithm>
 #include <cstdint>
 #include <exception>
+#include <functional>
 #include <memory>
 #include <mutex>
 #include <string>
+#include <unistd.h>
 #include <vector>
 
 namespace {
@@ -117,14 +119,14 @@ Java_com_nixpix_visage_engine_NativeEngine_nativeLoadTts(
         std::string error;
         g_tts_session = codec_common::tts_runner_load(params, &error);
         if (g_tts_session == nullptr) {
-            g_tts_error = error.empty() ? "Chatterbox model loading failed." : error;
+            g_tts_error = error.empty() ? "Qwen3-TTS model loading failed." : error;
             return to_java(env, g_tts_error);
         }
     } catch (const std::exception & e) {
-        g_tts_error = std::string("Chatterbox model loading failed: ") + e.what();
+        g_tts_error = std::string("Qwen3-TTS model loading failed: ") + e.what();
         return to_java(env, g_tts_error);
     } catch (...) {
-        g_tts_error = "Chatterbox model loading failed unexpectedly.";
+        g_tts_error = "Qwen3-TTS model loading failed unexpectedly.";
         return to_java(env, g_tts_error);
     }
     return to_java(env, "");
@@ -132,26 +134,39 @@ Java_com_nixpix_visage_engine_NativeEngine_nativeLoadTts(
 
 extern "C" JNIEXPORT jfloatArray JNICALL
 Java_com_nixpix_visage_engine_NativeEngine_nativeSynthesizeTts(
-        JNIEnv * env, jobject /* thiz */, jstring text) {
+        JNIEnv * env, jobject /* thiz */, jstring text, jstring reference_audio_path, jstring reference_text) {
     std::lock_guard<std::mutex> lock(g_tts_mutex);
     g_tts_error.clear();
     if (g_tts_session == nullptr) {
-        g_tts_error = "Chatterbox is not loaded.";
+        g_tts_error = "Qwen3-TTS is not loaded.";
         return nullptr;
     }
 
     try {
         codec_common::tts_runner_params params;
         params.text = from_java(env, text);
+        const std::string reference_path = from_java(env, reference_audio_path);
+        const std::string transcript = from_java(env, reference_text);
+        params.ref_text = transcript;
+        if (!reference_path.empty()) {
+            const std::string speaker_path = reference_path + ".qwen-" +
+                std::to_string(std::hash<std::string>{}(transcript)) + ".speaker.gguf";
+            if (access(speaker_path.c_str(), F_OK) == 0) {
+                params.speaker_file = speaker_path;
+            } else {
+                params.ref_audio_path = reference_path;
+                params.save_speaker = speaker_path;
+            }
+        }
         params.n_threads = 1;
         params.use_gpu = false;
         codec_common::tts_runner_result result;
         if (!codec_common::tts_runner_run(g_tts_session, params, &result)) {
-            g_tts_error = result.error.empty() ? "Chatterbox speech synthesis failed." : result.error;
+            g_tts_error = result.error.empty() ? "Qwen3-TTS speech synthesis failed." : result.error;
             return nullptr;
         }
         if (result.sample_rate <= 0 || result.n_channels <= 0) {
-            g_tts_error = "Chatterbox returned invalid audio format metadata.";
+            g_tts_error = "Qwen3-TTS returned invalid audio format metadata.";
             return nullptr;
         }
 
@@ -184,10 +199,10 @@ Java_com_nixpix_visage_engine_NativeEngine_nativeSynthesizeTts(
         g_tts_sample_rate = result.sample_rate;
         return output;
     } catch (const std::exception & e) {
-        g_tts_error = std::string("Chatterbox speech synthesis failed: ") + e.what();
+        g_tts_error = std::string("Qwen3-TTS speech synthesis failed: ") + e.what();
         return nullptr;
     } catch (...) {
-        g_tts_error = "Chatterbox speech synthesis failed unexpectedly.";
+        g_tts_error = "Qwen3-TTS speech synthesis failed unexpectedly.";
         return nullptr;
     }
 }

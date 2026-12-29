@@ -6,26 +6,38 @@ import android.media.AudioFormat
 import android.media.AudioTrack
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.speech.tts.Voice
 import com.nixpix.visage.engine.NativeEngine
+import java.io.File
 import java.text.Normalizer
 import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import kotlin.math.sqrt
+
+internal fun normalizeSpeechRms(rms: Float): Float {
+    if (!rms.isFinite()) return Float.NaN
+    return ((rms - 0.006f) * 12f).coerceIn(0f, 1f)
+}
 
 /**
- * Uses the optional, downloaded Chatterbox F32 pair for fully local neural speech. Android's
- * installed offline TextToSpeech engine remains the zero-download fallback.
+ * Uses the optional, downloaded Qwen3-TTS Base pair for local voice cloning. Android's
+ * installed TextToSpeech engine remains the zero-download fallback.
  */
-class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean) -> Unit) {
+class SpeechEngine(
+    context: Context,
+    private val onAvailabilityChanged: (Boolean) -> Unit,
+    private val onMouthAmplitude: (Float) -> Unit = {}
+) {
 
     private val main = Handler(Looper.getMainLooper())
     private val appContext = context.applicationContext
-    private val modelStore = ChatterboxModelStore(appContext)
-    private val chatterboxExecutor = Executors.newSingleThreadExecutor { r ->
-        Thread(r, "visage-chatterbox-tts").apply { priority = Thread.NORM_PRIORITY - 1 }
+    private val modelStore = QwenTtsModelStore(appContext)
+    private val qwenExecutor = Executors.newSingleThreadExecutor { r ->
+        Thread(r, "visage-qwen-tts").apply { priority = Thread.NORM_PRIORITY - 1 }
     }
     private var tts: TextToSpeech? = null
     private var ready = false
@@ -34,13 +46,16 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
         private set
 
     private var droidVoice = false
-    private var useChatterbox = false
+    private var useQwenTts = false
+    @Volatile private var referenceAudioPath: String? = null
+    @Volatile private var referenceText: String = ""
     @Volatile private var currentId: String? = null
+    @Volatile private var systemAudioFormat = AudioFormat.ENCODING_PCM_16BIT
     private var currentOnStart: (() -> Unit)? = null
     private var currentOnDone: (() -> Unit)? = null
     private var currentOnError: (() -> Unit)? = null
     @Volatile private var activeTrack: AudioTrack? = null
-    @Volatile private var chatterboxLoaded = false
+    @Volatile private var qwenLoaded = false
     @Volatile private var speechTask: Future<*>? = null
 
     init {
@@ -64,13 +79,19 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
                     .build()
             )
-            if (!pickOfflineVoice(engine)) {
-                systemAvailable = false
-                updateAvailability()
-                return
-            }
+            configureSystemVoice(engine)
             applyVoiceStyle(engine)
             engine.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                override fun onBeginSynthesis(utteranceId: String?, sampleRate: Int, audioFormat: Int, channelCount: Int) {
+                    if (utteranceId != null && utteranceId == currentId) systemAudioFormat = audioFormat
+                }
+
+                override fun onAudioAvailable(utteranceId: String?, audio: ByteArray?) {
+                    if (utteranceId == null || utteranceId != currentId || audio == null) return
+                    val amplitude = audioAmplitude(audio, systemAudioFormat) ?: return
+                    publishMouthAmplitude(utteranceId, amplitude)
+                }
+
                 override fun onStart(utteranceId: String?) {
                     main.post {
                         if (utteranceId != null && utteranceId == currentId) currentOnStart?.invoke()
@@ -114,32 +135,38 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
         updateAvailability()
     }
 
-    private fun pickOfflineVoice(engine: TextToSpeech): Boolean {
-        return try {
-            val voices: Set<Voice> = engine.voices ?: return false
-            val offlineVoices = voices.filter { voice ->
-                !voice.isNetworkConnectionRequired &&
-                    !voice.name.contains("network", ignoreCase = true) &&
-                    !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
+    private fun configureSystemVoice(engine: TextToSpeech) {
+        try {
+            val voices = engine.voices.orEmpty().filter { voice ->
+                !voice.features.contains(TextToSpeech.Engine.KEY_FEATURE_NOT_INSTALLED)
             }
             val preferredLanguage = Locale.getDefault().language
-            val candidates = offlineVoices.sortedWith(
-                compareByDescending<Voice> { it.locale.language == "en" }
-                    .thenByDescending { it.locale.country == "US" }
-                    .thenByDescending { it.locale.country == "GB" }
-                    .thenByDescending { it.locale.language == preferredLanguage }
-                    .thenByDescending { it.quality }
-            )
-            for (voice in candidates) {
+            val rank = compareByDescending<Voice> { it.locale.language == "en" }
+                .thenByDescending { it.locale.country == "US" }
+                .thenByDescending { it.locale.country == "GB" }
+                .thenByDescending { it.locale.language == preferredLanguage }
+                .thenByDescending { it.quality }
+
+            // Prefer offline voices, but don't disable speech entirely on devices whose
+            // TTS engine exposes only an installed network voice.
+            val candidates = voices.filter { voice ->
+                !voice.isNetworkConnectionRequired &&
+                    !voice.name.contains("network", ignoreCase = true)
+            }.sortedWith(rank) + voices.sortedWith(rank)
+            for (voice in candidates.distinctBy { it.name }) {
                 val languageResult = runCatching { engine.setLanguage(voice.locale) }
                     .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
                 if (languageResult >= TextToSpeech.LANG_AVAILABLE) {
                     engine.voice = voice
-                    return true
+                    return
                 }
             }
-            false
-        } catch (_: Throwable) { false }
+            // Some OEM engines can speak with their own default even if they do not
+            // expose Voice entries; attempt the device language before reporting errors.
+            runCatching { engine.setLanguage(Locale.getDefault()) }
+        } catch (_: Throwable) {
+            // Keep the initialized TTS engine usable as a last-resort default voice.
+        }
     }
 
     private fun applyVoiceStyle(engine: TextToSpeech? = tts) {
@@ -160,17 +187,25 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
         if (ready) applyVoiceStyle()
     }
 
-    fun setChatterboxEnabled(enabled: Boolean) {
-        useChatterbox = enabled
+    fun setQwenTtsEnabled(enabled: Boolean) {
+        useQwenTts = enabled
         updateAvailability()
+    }
+
+    fun setReferenceAudioPath(path: String?) {
+        referenceAudioPath = path?.takeIf { File(it).isFile }
+    }
+
+    fun setReferenceText(text: String) {
+        referenceText = text.take(1000)
     }
 
     fun refreshModelAvailability() = updateAvailability()
 
-    fun hasChatterboxModels(): Boolean = modelStore.isInstalled()
+    fun hasQwenModels(): Boolean = modelStore.isInstalled()
 
     private fun updateAvailability() {
-        val now = systemAvailable || (useChatterbox && modelStore.isInstalled())
+        val now = systemAvailable || (useQwenTts && modelStore.isInstalled())
         if (now != available) {
             available = now
             onAvailabilityChanged(now)
@@ -188,27 +223,29 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
             onError()
             return false
         }
-        if (useChatterbox && modelStore.isInstalled()) {
+        onMouthAmplitude(Float.NaN)
+        val voicePath = referenceAudioPath?.takeIf { File(it).isFile }
+        if (useQwenTts && modelStore.isInstalled() && voicePath != null) {
             stopPlaybackOnly()
             currentId = utteranceId
             currentOnStart = onStart
             currentOnDone = onDone
             currentOnError = onError
-            speechTask = chatterboxExecutor.submit {
+            speechTask = qwenExecutor.submit {
                 try {
-                    if (!chatterboxLoaded) {
+                    if (!qwenLoaded) {
                         val loadError = NativeEngine.nativeLoadTts(
                             modelStore.codecFile().absolutePath,
                             modelStore.backboneFile().absolutePath,
                             Runtime.getRuntime().availableProcessors().coerceIn(1, 4)
                         )
                         if (loadError.isNotEmpty()) throw IllegalStateException(loadError)
-                        chatterboxLoaded = true
+                        qwenLoaded = true
                     }
                     if (Thread.currentThread().isInterrupted || currentId != utteranceId) return@submit
-                    val normalized = Normalizer.normalize(text.lowercase(Locale.ROOT), Normalizer.Form.NFKD)
-                    val pcm = NativeEngine.nativeSynthesizeTts("[en] $normalized")
-                        ?: throw IllegalStateException(NativeEngine.nativeTtsLastError().ifBlank { "Chatterbox speech synthesis failed." })
+                    val normalized = Normalizer.normalize(text, Normalizer.Form.NFKC)
+                    val pcm = NativeEngine.nativeSynthesizeTts(normalized, voicePath, referenceText)
+                        ?: throw IllegalStateException(NativeEngine.nativeTtsLastError().ifBlank { "Qwen3-TTS speech synthesis failed." })
                     if (Thread.currentThread().isInterrupted || currentId != utteranceId) return@submit
                     playPcm(pcm, NativeEngine.nativeTtsSampleRate(), utteranceId)
                 } catch (_: InterruptedException) {
@@ -267,13 +304,18 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
     }
 
     private fun playPcm(pcm: FloatArray, sampleRate: Int, utteranceId: String) {
-        if (sampleRate <= 0 || pcm.isEmpty()) throw IllegalStateException("Chatterbox returned empty or invalid audio.")
+        if (sampleRate <= 0 || pcm.isEmpty()) throw IllegalStateException("Qwen3-TTS returned empty or invalid audio.")
+        val pcm16 = ShortArray(pcm.size) { index ->
+            val sample = pcm[index].takeIf { it.isFinite() }?.coerceIn(-1f, 1f) ?: 0f
+            (sample * Short.MAX_VALUE).toInt().toShort()
+        }
         val format = AudioFormat.Builder()
-            .setEncoding(AudioFormat.ENCODING_PCM_FLOAT)
+            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
             .setSampleRate(sampleRate)
             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
             .build()
-        val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_FLOAT)
+        val minimum = AudioTrack.getMinBufferSize(sampleRate, AudioFormat.CHANNEL_OUT_MONO, AudioFormat.ENCODING_PCM_16BIT)
+        if (minimum <= 0) throw IllegalStateException("This device cannot play Qwen3-TTS audio at $sampleRate Hz.")
         val track = AudioTrack.Builder()
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -282,24 +324,68 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
                     .build()
             )
             .setAudioFormat(format)
-            .setBufferSizeInBytes(maxOf(minimum, sampleRate * 4))
+            .setBufferSizeInBytes(maxOf(minimum, sampleRate * 2))
             .setTransferMode(AudioTrack.MODE_STREAM)
             .build()
         activeTrack = track
         try {
+            if (track.state != AudioTrack.STATE_INITIALIZED) {
+                throw IllegalStateException("Android could not initialize Qwen3-TTS audio playback.")
+            }
+            track.setVolume(1.0f)
             if (droidVoice) {
                 runCatching { track.playbackParams = track.playbackParams.setPitch(0.82f) }
             }
             track.play()
             main.post { if (currentId == utteranceId) currentOnStart?.invoke() }
             var offset = 0
-            while (offset < pcm.size && currentId == utteranceId && !Thread.currentThread().isInterrupted) {
-                val count = minOf(16_384, pcm.size - offset)
-                val written = track.write(pcm, offset, count, AudioTrack.WRITE_BLOCKING)
+            val levelWindowSamples = (sampleRate / 30).coerceAtLeast(1)
+            val maxQueuedSamples = (sampleRate / 5).coerceAtLeast(4096)
+            var lastLevelWindow = -1
+            fun updateMouthLevelFromPlayback() {
+                val played = (track.playbackHeadPosition.toLong() and 0xffffffffL)
+                    .coerceAtMost(pcm16.size.toLong()).toInt()
+                if (played >= pcm16.size) return
+                val window = played / levelWindowSamples
+                if (window == lastLevelWindow) return
+                lastLevelWindow = window
+                val start = window * levelWindowSamples
+                val end = minOf(start + levelWindowSamples, pcm16.size)
+                var squareSum = 0.0
+                for (index in start until end) {
+                    val sample = pcm16[index].toDouble() / Short.MAX_VALUE
+                    squareSum += sample * sample
+                }
+                if (end > start) {
+                    publishMouthAmplitude(utteranceId, normalizeSpeechRms(sqrt(squareSum / (end - start)).toFloat()))
+                }
+            }
+            while (offset < pcm16.size && currentId == utteranceId && !Thread.currentThread().isInterrupted) {
+                updateMouthLevelFromPlayback()
+                val played = (track.playbackHeadPosition.toLong() and 0xffffffffL)
+                    .coerceAtMost(pcm16.size.toLong()).toInt()
+                if (offset - played > maxQueuedSamples) {
+                    Thread.sleep(5)
+                    continue
+                }
+                val count = minOf(4_096, pcm16.size - offset)
+                val written = track.write(pcm16, offset, count, AudioTrack.WRITE_BLOCKING)
                 if (written <= 0) throw IllegalStateException("Android audio playback failed ($written).")
                 offset += written
             }
-            if (currentId == utteranceId && offset >= pcm.size) {
+            if (currentId == utteranceId && offset >= pcm16.size) {
+                // WRITE_BLOCKING only guarantees that data reached AudioTrack's buffer.
+                // Calling stop immediately can flush a short utterance before it is heard.
+                val drainDeadline = SystemClock.elapsedRealtime() + pcm16.size * 1000L / sampleRate + 2_000L
+                while (currentId == utteranceId && !Thread.currentThread().isInterrupted &&
+                    (track.playbackHeadPosition.toLong() and 0xffffffffL) < pcm16.size.toLong() &&
+                    SystemClock.elapsedRealtime() < drainDeadline
+                ) {
+                    updateMouthLevelFromPlayback()
+                    Thread.sleep(10)
+                }
+            }
+            if (currentId == utteranceId && offset >= pcm16.size) {
                 track.stop()
                 main.post {
                     if (currentId == utteranceId) {
@@ -318,6 +404,7 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
     fun stop() {
         val id = currentId
         currentId = null
+        onMouthAmplitude(Float.NaN)
         speechTask?.cancel(true)
         speechTask = null
         stopPlaybackOnly()
@@ -344,15 +431,60 @@ class SpeechEngine(context: Context, private val onAvailabilityChanged: (Boolean
         try { tts?.stop() } catch (_: Throwable) { }
         try { tts?.shutdown() } catch (_: Throwable) { }
         tts = null
-        if (chatterboxLoaded) {
-            runCatching { chatterboxExecutor.execute { NativeEngine.nativeUnloadTts(); chatterboxLoaded = false } }
+        if (qwenLoaded) {
+            runCatching { qwenExecutor.execute { NativeEngine.nativeUnloadTts(); qwenLoaded = false } }
         }
-        chatterboxExecutor.shutdown()
+        qwenExecutor.shutdown()
     }
 
     private fun clearCurrent() {
         currentId = null
         clearCallbacks()
+        onMouthAmplitude(Float.NaN)
+    }
+
+    private fun publishMouthAmplitude(utteranceId: String, amplitude: Float) {
+        if (!amplitude.isFinite()) return
+        val level = amplitude.coerceIn(0f, 1f)
+        main.post { if (currentId == utteranceId) onMouthAmplitude(level) }
+    }
+
+    private fun audioAmplitude(audio: ByteArray, encoding: Int): Float? {
+        var squareSum = 0.0
+        var sampleCount = 0
+        when (encoding) {
+            AudioFormat.ENCODING_PCM_16BIT -> {
+                for (index in 0 until audio.size / 2) {
+                    val offset = index * 2
+                    val raw = (audio[offset].toInt() and 0xff) or (audio[offset + 1].toInt() shl 8)
+                    val signed = if (raw > Short.MAX_VALUE) raw - 65_536 else raw
+                    val sample = signed.toDouble() / 32_768.0
+                    squareSum += sample * sample
+                }
+                sampleCount = audio.size / 2
+            }
+            AudioFormat.ENCODING_PCM_8BIT -> {
+                for (byte in audio) {
+                    val sample = ((byte.toInt() and 0xff) - 128).toDouble() / 128.0
+                    squareSum += sample * sample
+                }
+                sampleCount = audio.size
+            }
+            AudioFormat.ENCODING_PCM_FLOAT -> {
+                for (index in 0 until audio.size / 4) {
+                    val offset = index * 4
+                    val bits = (audio[offset].toInt() and 0xff) or
+                        ((audio[offset + 1].toInt() and 0xff) shl 8) or
+                        ((audio[offset + 2].toInt() and 0xff) shl 16) or
+                        (audio[offset + 3].toInt() shl 24)
+                    val sample = Float.fromBits(bits).takeIf { it.isFinite() }?.coerceIn(-1f, 1f)?.toDouble() ?: 0.0
+                    squareSum += sample * sample
+                }
+                sampleCount = audio.size / 4
+            }
+        }
+        if (sampleCount == 0) return null
+        return normalizeSpeechRms(sqrt(squareSum / sampleCount).toFloat())
     }
 
     private fun clearCallbacks() {

@@ -43,15 +43,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Mic
-import androidx.compose.material.icons.rounded.PhotoCamera
-import androidx.compose.material.icons.rounded.PhotoLibrary
-import androidx.compose.material.icons.rounded.Send
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -71,17 +66,15 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import com.nixpix.visage.model.BootPhase
 import com.nixpix.visage.model.Overlay
 import com.nixpix.visage.model.UiState
@@ -92,10 +85,16 @@ import com.nixpix.visage.vm.VisageViewModel
 @Composable
 fun VisageScreen(
     vm: VisageViewModel,
-    onPickGallery: () -> Unit,
     onTakePhoto: () -> Unit
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
+    LaunchedEffect(state.cameraCaptureRequested) {
+        if (state.cameraCaptureRequested) {
+            delay(420)
+            vm.consumeCameraCaptureRequest()
+            onTakePhoto()
+        }
+    }
     BoxWithConstraints(Modifier.fillMaxSize().background(VisageColors.Ink)) {
         val isLandscape = maxWidth > maxHeight
         if (state.bootPhase != BootPhase.READY) {
@@ -108,8 +107,11 @@ fun VisageScreen(
                 expression = state.expression,
                 event = state.faceEvent,
                 palette = facePalette(state.settings.faceColor),
+                mouthAmplitude = vm.mouthAmplitude,
                 onTap = vm::onFaceTapped,
+                onMouthTap = vm::onMouthTapped,
                 onPet = vm::onFacePetted,
+                onHeadPet = vm::onHeadPetted,
                 onCheekSwipe = vm::onCheekSwipe,
                 onHeadSwipe = vm::onHeadSwipe,
                 modifier = Modifier.fillMaxSize()
@@ -132,19 +134,6 @@ fun VisageScreen(
                     .fillMaxWidth()
                     .navigationBarsPadding()
                     .padding(start = 18.dp, end = 18.dp, bottom = 86.dp)
-            )
-
-            ChatDock(
-                state = state,
-                vm = vm,
-                onPickGallery = onPickGallery,
-                onTakePhoto = onTakePhoto,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .fillMaxWidth()
-                    .imePadding()
-                    .navigationBarsPadding()
-                    .padding(horizontal = 14.dp, vertical = 10.dp)
             )
 
             MicButton(
@@ -203,11 +192,11 @@ private fun TopBar(state: UiState, vm: VisageViewModel, modifier: Modifier = Mod
                     Modifier
                         .size(5.dp)
                         .clip(CircleShape)
-                        .background(statusColor(state.mode))
+                        .background(statusColor(state.mode, state.isWakeWordListening))
                 )
                 Spacer(Modifier.width(5.dp))
                 Text(
-                    statusLabel(state.mode),
+                    statusLabel(state.mode, state.isWakeWordListening),
                     style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 1.0.sp, fontSize = 8.sp),
                     color = VisageColors.TextDim,
                     maxLines = 1
@@ -215,32 +204,50 @@ private fun TopBar(state: UiState, vm: VisageViewModel, modifier: Modifier = Mod
             }
         }
 
-        WeatherChip(
-            state = state,
-            onClick = { vm.openOverlay(Overlay.FORECAST) },
-            modifier = Modifier.align(Alignment.CenterEnd)
-        )
+        Row(Modifier.align(Alignment.CenterEnd), verticalAlignment = Alignment.CenterVertically) {
+            GlassIconButton(
+                icon = Icons.Rounded.Event,
+                contentDescription = "Schedule",
+                onClick = { vm.openOverlay(Overlay.SCHEDULE) },
+                size = 40.dp,
+                iconSize = 19.dp,
+                tint = VisageColors.BlueLight
+            )
+            Spacer(Modifier.width(6.dp))
+            WeatherChip(state = state, onClick = { vm.openOverlay(Overlay.FORECAST) })
+        }
     }
 }
 
-private fun statusLabel(mode: VisageMode): String = when (mode) {
-    VisageMode.BOOTING -> "WAKING UP"
-    VisageMode.IDLE -> "LOCAL · READY"
-    VisageMode.LISTENING -> "LISTENING"
-    VisageMode.THINKING -> "THINKING LOCALLY"
-    VisageMode.VISION -> "LOOKING CLOSELY"
-    VisageMode.EUREKA -> "EUREKA!"
-    VisageMode.SPEAKING -> "SPEAKING"
+private fun statusLabel(mode: VisageMode, wakeWordListening: Boolean): String = when {
+    mode == VisageMode.SLEEPING && wakeWordListening -> "SLEEPING · WAKE WORD READY"
+    mode == VisageMode.SLEEPING -> "SLEEPING · TAP TO WAKE"
+    wakeWordListening -> "HEY VISAGE ACTIVE"
+    else -> when (mode) {
+        VisageMode.BOOTING -> "WAKING UP"
+        VisageMode.IDLE -> "LOCAL · READY"
+        VisageMode.LISTENING -> "LISTENING"
+        VisageMode.THINKING -> "THINKING LOCALLY"
+        VisageMode.VISION -> "LOOKING CLOSELY"
+        VisageMode.EUREKA -> "EUREKA!"
+        VisageMode.SPEAKING -> "SPEAKING"
+        VisageMode.SLEEPING -> "SLEEPING"
+    }
 }
 
-private fun statusColor(mode: VisageMode): Color = when (mode) {
-    VisageMode.BOOTING -> VisageColors.TextDim
-    VisageMode.IDLE -> VisageColors.Mint
-    VisageMode.LISTENING -> VisageColors.Coral
-    VisageMode.THINKING -> VisageColors.BlueLight
-    VisageMode.VISION -> VisageColors.Lavender
-    VisageMode.EUREKA -> VisageColors.Sunny
-    VisageMode.SPEAKING -> VisageColors.Blue
+private fun statusColor(mode: VisageMode, wakeWordListening: Boolean): Color = when {
+    mode == VisageMode.SLEEPING -> VisageColors.Lavender
+    wakeWordListening -> VisageColors.Mint
+    else -> when (mode) {
+        VisageMode.BOOTING -> VisageColors.TextDim
+        VisageMode.IDLE -> VisageColors.Mint
+        VisageMode.LISTENING -> VisageColors.Coral
+        VisageMode.THINKING -> VisageColors.BlueLight
+        VisageMode.VISION -> VisageColors.Lavender
+        VisageMode.EUREKA -> VisageColors.Sunny
+        VisageMode.SPEAKING -> VisageColors.Blue
+        VisageMode.SLEEPING -> VisageColors.Lavender
+    }
 }
 
 @Composable
@@ -345,6 +352,10 @@ private fun CaptionPill(state: UiState, modifier: Modifier = Modifier) {
                             )
                             Spacer(Modifier.width(9.dp))
                         }
+                        VisageMode.SLEEPING -> {
+                            Text("Zz", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = VisageColors.Lavender)
+                            Spacer(Modifier.width(8.dp))
+                        }
                         else -> Unit
                     }
                     Text(
@@ -361,84 +372,6 @@ private fun CaptionPill(state: UiState, modifier: Modifier = Modifier) {
 }
 
 // ---------------------------------------------------------------------------------------
-// Chat dock
-// ---------------------------------------------------------------------------------------
-
-@Composable
-private fun ChatDock(
-    state: UiState,
-    vm: VisageViewModel,
-    onPickGallery: () -> Unit,
-    onTakePhoto: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    Box(modifier, contentAlignment = Alignment.Center) {
-        GlassSurface(
-            shape = RoundedCornerShape(30.dp),
-            modifier = Modifier
-                .widthIn(max = 560.dp)
-                .fillMaxWidth()
-                .pointerInput(Unit) { detectTapGestures { } }
-        ) {
-            Row(
-                modifier = Modifier.padding(start = 7.dp, end = 7.dp, top = 7.dp, bottom = 7.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                DockIcon(Icons.Rounded.PhotoLibrary, "Send a photo", onPickGallery)
-                DockIcon(Icons.Rounded.PhotoCamera, "Take a photo", onTakePhoto)
-                Spacer(Modifier.width(4.dp))
-                BasicTextField(
-                    value = state.inputText,
-                    onValueChange = vm::onInputChange,
-                    modifier = Modifier.weight(1f).padding(horizontal = 6.dp),
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(color = VisageColors.TextPrimary),
-                    cursorBrush = SolidColor(VisageColors.BlueLight),
-                    maxLines = 3,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
-                    keyboardActions = KeyboardActions(onSend = { vm.sendInput() }),
-                    decorationBox = { inner ->
-                        Box {
-                            if (state.inputText.isEmpty()) {
-                                Text("Talk to Visage…", style = MaterialTheme.typography.bodyLarge, color = VisageColors.TextDim)
-                            }
-                            inner()
-                        }
-                    }
-                )
-                val canSend = state.inputText.isNotBlank() && state.engineReady
-                Box(
-                    modifier = Modifier
-                        .size(42.dp)
-                        .clip(CircleShape)
-                        .background(if (canSend) VisageColors.Blue else Color(0xFF24304C))
-                        .clickable(enabled = canSend) { vm.sendInput() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        Icons.Rounded.Send, "Send",
-                        tint = if (canSend) Color.White else VisageColors.TextDim,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun DockIcon(icon: ImageVector, contentDescription: String, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .size(38.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(icon, contentDescription, tint = VisageColors.TextSecondary, modifier = Modifier.size(21.dp))
-    }
-}
-
-// ---------------------------------------------------------------------------------------
 // Mic button
 // ---------------------------------------------------------------------------------------
 
@@ -446,6 +379,7 @@ private fun DockIcon(icon: ImageVector, contentDescription: String, onClick: () 
 private fun MicButton(state: UiState, vm: VisageViewModel, modifier: Modifier = Modifier) {
     val listening = state.mode == VisageMode.LISTENING
     val speaking = state.mode == VisageMode.SPEAKING
+    val wakeListening = state.isWakeWordListening
     val transition = rememberInfiniteTransition(label = "mic")
     val pulse by transition.animateFloat(
         initialValue = 0f, targetValue = 1f,
@@ -470,8 +404,12 @@ private fun MicButton(state: UiState, vm: VisageViewModel, modifier: Modifier = 
                 ),
                 radius = baseR * 1.62f, center = c
             )
-            if (listening || speaking) {
-                val ringColor = if (listening) VisageColors.Coral else VisageColors.BlueLight
+            if (listening || speaking || wakeListening) {
+                val ringColor = when {
+                    wakeListening -> VisageColors.Mint
+                    listening -> VisageColors.Coral
+                    else -> VisageColors.BlueLight
+                }
                 for (i in 0 until 2) {
                     val ph = (pulse + i * 0.5f) % 1f
                     drawCircle(
@@ -510,7 +448,11 @@ private fun MicButton(state: UiState, vm: VisageViewModel, modifier: Modifier = 
             ) {
                 Icon(
                     Icons.Rounded.Mic,
-                    if (listening) "Stop listening" else "Talk to Visage",
+                    when {
+                        listening -> "Stop listening"
+                        state.mode == VisageMode.SLEEPING -> "Wake Visage and talk"
+                        else -> "Talk to Visage"
+                    },
                     tint = Color.White,
                     modifier = Modifier.size(micSize * 0.30f)
                 )
@@ -631,6 +573,7 @@ private fun OverlayContent(overlay: Overlay, state: UiState, vm: VisageViewModel
         Overlay.CHAT -> ChatPanel(state, vm)
         Overlay.FORECAST -> ForecastPanel(state, vm)
         Overlay.SETTINGS -> SettingsPanel(state, vm)
+        Overlay.SCHEDULE -> SchedulePanel(state, vm)
         Overlay.NONE -> Unit
     }
 }

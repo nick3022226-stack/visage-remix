@@ -17,18 +17,18 @@ adds glassy controls, a chat dock, and all the animations described below.*
 
 ## Download
 
-- **Latest published release (APK):** [Visage v2.1.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/latest)
-- **Current local build:** Visage 3.1.2 (versionCode 8, offline TTS recovery and a dedicated cheek-petting gesture); release publication is in progress.
-- Direct asset: [`Visage-v2.1.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk)
+- **Latest published release (APK):** [Visage v3.6.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/tag/v3.6.0)
+- **Current source and APK:** Visage 3.6.0 (versionCode 23; food-aware vision, mouth-tap feeding, schedule, and sleep features).
+- Direct asset: [`Visage-v3.6.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.0/Visage-v3.6.0-arm64-v8a.apk)
 
 | | |
 |---|---|
 | Package | `com.nixpix.visage` |
 | Orientation | Landscape (forced when the app opens) |
-| Current build | 3.1.2 (versionCode 8; release publication in progress) |
-| Requirements | Android 9+ (API 28), **arm64-v8a** device; 2 GB free for the bundled app, about 4 GB to add Chatterbox |
-| Latest public APK | v2.1.0; 904 MiB (947,593,074 bytes), including the bundled chat and vision models |
-| Latest public SHA-256 | `983a888900d9ed5731ec23f1e94fdfea1a5a3a38fc8413848b28d1ab72141a33` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v2.1.0/Visage-v2.1.0-arm64-v8a.apk.sha256)); optional Chatterbox weights download separately |
+| Local source version | 3.6.0 (versionCode 23; release APK available below) |
+| Requirements | Android 9+ (API 28), **arm64-v8a** device; 2 GB free for the bundled app, about 1.1 GB to add Qwen TTS |
+| Latest public APK | v3.6.0; 905 MiB (948,468,829 bytes), including the bundled chat and vision models |
+| Latest public SHA-256 | `c31d7c0608b47d4d98049fc2241d3be2fed68d37acd1052a698ccfd8739e1d2f` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.0/Visage-v3.6.0-arm64-v8a.apk.sha256)); optional Qwen TTS weights download separately |
 
 Install notes:
 
@@ -36,20 +36,17 @@ Install notes:
    from your browser or file manager; allow it for that app only.
 2. The first launch copies the bundled chat and vision models into private storage
    (about 850 MiB), showing a progress bar. After that, launches are quick.
-3. Optional neural TTS is in Settings → Local models. The exact Chatterbox F32 voice model
-   and matching codec (about 3.2 GB total) are still an optional verified download; they
-   are not inside this APK. Adding them would take the APK from about 0.95 GB to about
-   4.16 GB. That single file cannot be attached to a GitHub Release because GitHub limits
-   each release asset to under 2 GiB, and it also exceeds Google's 4 GB compressed APK
-   download ceiling for Play App Bundles. A future all-in-one distribution would need a
-   separate asset-pack or installer approach. Android TTS remains available without the
-   large Chatterbox download.
+3. In Settings → Local models, download the verified Qwen3-TTS model pair (~1.1 GB).
+   Visage's reference voice sample is selected by default; cloning turns on automatically
+   when the model download finishes. Optionally replace it with your own clear 2–30 second
+   WAV sample and its exact transcript. Audio stays in private app storage. Use **Test
+   voice**; Android TTS remains the fallback.
 4. Android 9+ is required. This APK is built for 64-bit ARM phones only (almost all
    phones from the last several years). It will not install on x86 emulators.
 5. The release APK is signed with a standard debug key (fine for direct installation).
    Future builds may need an uninstall/reinstall if the signing key changes.
 
-> **Note:** The current build is Visage 3.1.2 with the `com.nixpix.visage` package.
+> **Note:** The current release targets Visage 3.6.0 with the `com.nixpix.visage` package.
 > It installs alongside the older `com.app.visagecompanion` app and does not share its data.
 
 ## What it does
@@ -68,11 +65,19 @@ machine, so expressions crossfade smoothly instead of snapping.
   a low robotic thinking loop plays.
 - **After thinking ("eureka"):** bright halo ring, golden rays, star and sparkle bursts,
   eye glints, a happy wide mouth, and a rising eureka chirp — before every reply.
-- **Speaking:** mouth amplitude follows a lively speech envelope, gaze settles, little
-  accent marks pulse near the mouth; voice and TTS stay in sync.
+- **Speaking:** mouth opening follows live Qwen playback PCM or Android TTS synthesis
+  audio when the engine exposes it; other engines retain a syllable-style fallback.
+  Gaze settles and little accent marks pulse near the mouth.
+- **Sleep and wake:** a soft crossfade closes Visage's eyes, adds a gentle breathing float,
+  tiny crescent moon, twinkling stars and bobbing “Z” marks; waking opens the eyes into a
+  warm sparkle ripple. A very quiet synthesized breathing loop can be disabled with sound effects.
 - **Vision:** corner brackets frame the face, a scan line sweeps across the eyes, eyes
   track the scan, and a soft ping sounds while the on-device vision model looks at your
   picture.
+- **Mic-to-camera handoff:** after a spoken visual question, animated focus brackets draw
+  inward around Visage's face as a cyan camera lens opens and flashes softly. The camera
+  opens after this brief transition; the spoken question stays attached to the captured
+  photo for the on-device vision reply.
 - **Forecast:** sunny/cloudy glow accents and a weather chime when the forecast opens.
 - **Launching an app:** happy squint, upward gaze, speed streaks and a whoosh before
   the target app opens.
@@ -92,14 +97,17 @@ machine, so expressions crossfade smoothly instead of snapping.
 
 | Gesture | Where | Reaction |
 |---|---|---|
-| **Tap** | Anywhere on the face | Smack/hit: `> <` eyes, a starburst impact at the tap point, eye tremble, a cartoon "bonk" synth, and a grumpy little caption. He recovers after about two seconds. |
-| **Hold cheek** | Press and hold either cheek for about half a second | Petting: happy curved eyes, blush, floating hearts, a warm sound, and an affectionate response. |
-| **Swipe cheek** | Beside the mouth, mostly horizontal | Embarrassed but loved it: blush ovals with little lines, eyes glance away shyly, a stream of floating hearts, a warm wobble sound, and a bashful caption. |
-| **Swipe head** | Above the eyes | Tickled: closed happy eyes, wiggling mouth, continuous mint sparkles and a giggly bouncing sound while it lasts. |
+| **Tap** | Head/forehead above the eyes | Tickles: happy closed eyes, a wiggling mouth, mint sparkles, giggly bouncing sounds, and a playful line spoken aloud when TTS is enabled. |
+| **Tap** | Anywhere else on the face | Smack/hit: `> <` eyes, a starburst impact at the tap point, eye tremble, a cartoon "bonk" synth, and a grumpy caption spoken aloud when TTS is enabled. He recovers after about two seconds. |
+| **Tap** | Mouth, after Visage clearly recognizes food in the latest photo | One pretend bite: a short chewing animation, a happy purr, and a playful spoken thank-you; this food candidate can be fed once. |
+| **Hold cheek** | Press and hold either cheek for about half a second | Petting: happy curved eyes, blush, floating hearts, a low fluttering robotic purr, and an affectionate line spoken aloud when TTS is enabled. |
+| **Hold head** | Press and hold the forehead above the eyes, without moving, for about half a second | Petting: happy eyes, floating hearts and sparkles, the bundled robotic purr clip, and an affectionate line spoken aloud when TTS is enabled. |
+| **Swipe cheek** | Beside the mouth, mostly horizontal | Embarrassed but loved it: blush ovals with little lines, eyes glance away shyly, floating hearts, a warm wobble sound, and a bashful line spoken aloud when TTS is enabled. |
+| **Swipe head** | Above the eyes | Tickled: closed happy eyes, wiggling mouth, mint sparkles, a giggly bouncing sound, and a playful line spoken aloud when TTS is enabled. |
 | **Shake phone** | Hold the phone and give it a brisk back-and-forth shake | Dizzy spiral eyes and a brief wobble, then a smooth return to normal. |
 
 Taps, holds, and swipes interrupt any reply or listening session immediately, so he always feels
-responsive.
+responsive. Spoken touch reactions use the selected Visage TTS voice and respect the Spoken replies setting.
 
 ### Local AI chat
 
@@ -118,42 +126,114 @@ responsive.
 
 ### On-device vision
 
-- Tap the gallery or camera icon in the bottom dock, pick or take a photo, and Visage
-  describes it using **SmolVLM-500M-Instruct** plus its vision projector, both running
-  on-device through `llama.cpp`'s `mtmd` library.
+- Tap the microphone and ask Visage to look at something. After you finish speaking, the
+  camera opens for a real photo capture; Visage sends that image and your spoken question
+  to **SmolVLM-500M-Instruct** plus its vision projector, running locally through
+  `llama.cpp`'s `mtmd` library. The old gallery/camera dock buttons are removed.
 - Images are resized to a 512 px maximum side before inference to keep it fast.
+- If food is clearly recognized, Visage says it wants a bite and comments on visible appetizing details; tapping its mouth gives it one pretend bite. Uncertain food is not offered as a feeding target, and other mouth taps retain their usual face-tap behavior.
 - Because the vision model is tiny (500M parameters), treat it as a quick "what's in
   this picture?" companion: it recognizes common objects, animals, scenes, colors, and
   layouts, but it is not a detailed OCR or specialist model.
 
 ### Voice without typing
 
-- Hold nothing, press nothing twice: tap the coral microphone button, speak, and tap
-  again to stop (or just pause — it finishes on its own). Partial transcripts appear
-  live above the dock.
+- Tap the coral microphone button and speak; pause to finish recognition or tap again
+  to stop. Partial transcripts appear live above the face; visual questions open the
+  camera after speech finishes.
+- Say **“Hey Visage”** while the app is open to hear “I'm here, [name]” and enter a
+  normal listening session. Passive wake recognition restarts after recognition pauses,
+  stops when Visage goes to the background, and pauses while an overlay is open. A mint
+  status indicator shows when wake detection is active.
+- The saved name defaults to Nick and stays in the app's private preferences on this
+  phone. Change it in Settings or say “my name is …” / “call me …”; ask “what's my name?”
+  to hear the saved value. The name is used in the wake greeting and is not uploaded.
+- A visual question starts the mic-to-camera handoff animation, then opens the camera.
+  Visage pairs the recognized question with the photo and sends both to its on-device
+  vision model. If you cancel the camera or no photo is captured, Visage answers the
+  spoken question with its local chat model instead.
+- Direct voice commands are handled before visual-question routing. Commands such as
+  **“Open YouTube”**, weather, memory, and schedule requests keep their normal behavior
+  and do not launch the camera.
 - On Android 12+ Visage asks for an **on-device** recognition engine first and prefers
-  offline results; on older versions it uses the phone's default recognizer.
+  offline results; on older versions it uses the phone's default recognizer. Wake-word
+  recognition uses the same Android service and prefers offline operation, but whether
+  speech stays on-device depends on the recognizer installed on the phone. Visage never
+  stores microphone recordings.
 - **Hands-free mode** (Settings) automatically re-opens the mic after Visage finishes
   speaking, so you can have a spoken back-and-forth. Say "stop" or "good night" to end
   it.
+- **Wake word** (Settings) uses the microphone only while Visage is foregrounded and the
+  switch is enabled. Android microphone permission is required; disabling the switch stops
+  passive recognition.
+- Say **“go to sleep,” “sleep mode,” “time for bed,” “bedtime,”** or **“good night”** to
+  hear Visage's goodnight line and enter sleep mode. If the wake word is enabled and
+  available, say **“Hey Visage”** to wake him; tapping the face or microphone also wakes
+  him. Sleep state is remembered across app restarts.
 - If the phone has no speech recognition service or the microphone permission is denied,
-  Visage shows a clear, dismissible message and keeps working as a text companion.
+  Visage shows a clear, dismissible message; the gallery and camera shortcuts remain
+  available.
+
+### Local schedule
+
+- Open the calendar button beside the forecast chip for **Today**, **Tomorrow**, and
+  **Upcoming** event groups. Add events from the touchscreen or ask Visage by voice;
+  individual events can be deleted from the dashboard.
+- Voice phrases include “Visage, schedule an event,” “Add an event to my schedule,”
+  “What’s my schedule today?”, “Show me tomorrow’s schedule,” “What’s next on my
+  schedule?”, “Read my upcoming events,” “Remind me about my event,” and “Cancel my
+  scheduled event.” These are direct commands and do not open the camera.
+- For voice creation Visage asks for a title and date/time, asks follow-up questions if
+  the date/time is missing or AM/PM is unclear, then asks before saving. It confirms a
+  successful save only after verifying the event was committed. Matching title/date/time
+  entries are deduplicated. Today, tomorrow, weekdays, and explicit dates are understood.
+- Events and schedule-specific settings are stored in app-private preferences on this
+  phone and excluded from Android cloud backup and device transfer. Alarms are rebuilt
+  after restart, app update, device-time changes, and timezone changes.
+- Settings let you switch reminders on/off and choose 5, 10, 15, 30, or 60 minutes ahead.
+  Android 13+ notification permission is needed for visible notifications; Android 12+
+  exact-alarm access improves timing. If either is unavailable, Visage explains the
+  limitation and uses an inexact alarm fallback where possible. Battery restrictions or
+  force-stopping the app can still delay or suppress background delivery.
+- The optional morning announcement uses Android system text-to-speech to read that
+  day's events at a chosen device-local time. It is separate from foreground chat and
+  does not need Visage's local AI model; the phone's TTS engine and background/battery
+  policies determine whether spoken audio can be delivered.
+
+### Bedtime sleep
+
+- **Automatic bedtime** is optional and off by default. In Settings, turn it on and choose
+  a device-local time (default 22:00). While Visage is open in the foreground and idle, it
+  checks every 30 seconds and enters sleep once per local day after the selected time.
+- Bedtime is intentionally foreground-only: Android background limits can stop the app's
+  polling, and Visage does not claim to trigger sleep while the app is closed or in the
+  background. Manual voice sleep commands remain available whenever voice input is active.
+- Use the configured **Hey Visage** wake word, tap the face, or tap the microphone to wake.
+  Tapping the microphone wakes Visage and immediately starts listening. The face transition
+  and quiet breathing sound respect the existing sound-effects setting.
 
 ### TTS and robotic sounds
 
 - Android's on-device TextToSpeech engine is the default and fallback. Visage prefers an
   installed offline English voice, and offers a **Droid voice** toggle (lower pitch,
   slightly quicker) for a more synthetic feel.
-- Optional **Chatterbox multilingual TTS F32** generates neural speech locally. Settings
-  downloads the user-specified 2.0 GB backbone and the matching 1.2 GB `codec-f32.gguf`
-  as separate, resumable, SHA-256-verified files. It runs offline after setup and falls
-  back to Android TTS if the model cannot load. F32 requires about 3.2 GB of storage and
-  a high-memory phone; it is not bundled in the APK.
-- All sound effects are synthesized procedurally in Kotlin at 22 kHz — no audio files
-  are bundled. There are chirps and warbles for taps, listening start/stop, a looping
-  thinking motif, the eureka arpeggio, the hit bonk, the embarrassed wobble, the tickle
-  giggle, the app-launch whoosh, the vision ping, the weather chime, errors, boot, and
-  message-sent blips.
+- **Qwen3-TTS 0.6B Base** generates cloned neural speech locally. Visage includes and
+  selects its own short reference WAV by default; you can replace it with your own sample.
+  Settings downloads a phone-optimized Q4_0 backbone and matching Q8_0/Q4_K_M codec
+  (~1.1 GB total) as separate, resumable, SHA-256-verified files. Cloning enables automatically
+  after download and runs offline; Android TTS remains the fallback if the model cannot load.
+- The included Visage reference is a 6.7-second WAV with its transcript prefilled. In
+  Settings → Voice & sound, replace it with a clear **2–30 second WAV voice sample** if
+  desired (5–10 seconds recommended); an exact transcript improves in-context cloning.
+  Visage validates and stores the sample and cached speaker profile in private app storage;
+  nothing is uploaded. Use only a voice you own or have permission to clone. Android's
+  fallback TTS does not use the sample. Qwen3-TTS supports ten languages, and Visage passes
+  text without an English-only prefix.
+- Most sound effects are synthesized procedurally in Kotlin at 22 kHz. The cheek/head
+  petting purr uses the bundled robotic purr clip supplied for Visage. Other effects include
+  chirps and warbles for taps, listening start/stop, a looping thinking motif, the eureka
+  arpeggio, the hit bonk, the embarrassed wobble, the tickle giggle, app-launch whoosh,
+  vision ping, weather chime, quiet sleep-breathing loop, errors, boot, and message-sent blips.
 - Effects have their own volume toggle; TTS and effects both stop instantly when you
   interrupt.
 
@@ -169,13 +249,13 @@ responsive.
   you can also set a city in Settings. Forecasts are cached for offline viewing.
 - Weather replies are generated deterministically from the forecast data — no
   hallucinated temperatures.
-- Forecast lookups and the optional first-time Chatterbox model download need the
+- Forecast lookups and the optional first-time Qwen3-TTS model download need the
   internet. Chat, vision, speech recognition, and speech synthesis work offline once
   their local models or offline phone engines are available.
 
 ### "Open [app]"
 
-Say or type things like:
+Say commands like these into the microphone:
 
 - "open YouTube"
 - "open the camera app"
@@ -186,16 +266,18 @@ Say or type things like:
 Visage matches the name against every launchable app installed on your phone, using a
 large built-in alias table (yt, browser, maps, gmail, music, photos, settings, WhatsApp,
 Instagram, Telegram, Uber, etc.) plus exact, prefix, substring, and package-name
-matching. It plays the launch animation and opens the app. If it can't find a match, it
-tells you which apps it couldn't find instead of failing silently.
+matching. **“Open YouTube”** and **“Open [app name]”** are direct app-launch commands:
+Visage plays the launch animation and opens the installed app without starting the
+camera. If it can't find a match, it tells you which app it couldn't find instead of
+failing silently.
 
 ### Also built in
 
 Small talk, jokes (12 hand-written ones), the time and date, "who are you?", "how are
-you?", "thank you", "stop / sleep", and a Settings sheet for voice, sound effects,
-hands-free mode, Fahrenheit/Celsius, forecast city, clearing the chat, and viewing local
-model details. Works in portrait and landscape — rotate the phone to get the wide
-screenshot-style face.
+you?", "thank you", "stop / sleep / bedtime", and a Settings sheet for voice, sound effects,
+hands-free mode, wake word, saved name, Fahrenheit/Celsius, forecast city, clearing the
+chat, and viewing local model details. Works in portrait and landscape — rotate the phone
+to get the wide screenshot-style face.
 
 ## How local is it?
 
@@ -204,14 +286,15 @@ screenshot-style face.
 | Text chat | On-device — Qwen2.5-0.5B-Instruct via native llama.cpp | No |
 | Vision | On-device — SmolVLM-500M-Instruct + mmproj via llama.cpp/mtmd | No |
 | Speech recognition | Phone's on-device recognizer when available | Usually no; depends on your phone's engine |
-| Text-to-speech | Android TTS or optional local Chatterbox F32 | Chatterbox needs internet only for its first download |
+| Wake-word detection | Foreground Android speech recognition; offline/on-device preferred | Depends on the phone's recognizer |
+| Text-to-speech | Android TTS or optional local Qwen3-TTS Base voice cloning | Qwen needs internet only for its first download |
 | Sound effects | Synthesized on-device | No |
 | App launching | Android intents on-device | No |
 | Forecast | Open-Meteo + IP geolocation | **Yes** |
 
 Privacy: no analytics, no ads, no accounts, no chat uploads. Network access is used for
 Open-Meteo forecast/geocoding requests, approximate-location lookups (`ipwho.is`, with
-`ipapi.co` as fallback), and the user-requested one-time Chatterbox F32 download. Chat
+`ipapi.co` as fallback), and the optional one-time Qwen3-TTS download. Chat
 history, settings, and downloaded models stay in private app storage; model files are
 excluded from Android cloud backup.
 
@@ -222,11 +305,11 @@ excluded from Android cloud backup.
 | Text chat | [Qwen2.5-0.5B-Instruct](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF) | Q4_K_M | ~469 MB | Apache-2.0 |
 | Vision | [SmolVLM-500M-Instruct](https://huggingface.co/HuggingFaceTB/SmolVLM-500M-Instruct) | Q4_K_M | ~276 MB | Apache-2.0 |
 | Vision projector | [mmproj SmolVLM-500M-Instruct](https://huggingface.co/ggml-org/SmolVLM-500M-Instruct-GGUF) | Q8_0 | ~104 MB | Apache-2.0 |
-| Optional TTS | [Chatterbox Multilingual](https://huggingface.co/BricksDisplay/Chatterbox-Multilingual-TTS-GGUF) + `codec-f32.gguf` | F32 pair | ~3.0 GiB | MIT |
+| Optional TTS | [Qwen3-TTS 0.6B Base](https://huggingface.co/Qwen/Qwen3-TTS-12Hz-0.6B-Base), [codec.cpp GGUF pair](https://huggingface.co/BricksDisplay/Qwen3-TTS-12Hz-0.6B-GGUF) | Q4_0 + Q8_0/Q4_K_M | ~1.0 GiB | Apache-2.0 |
 
 The bundled chat and vision models are small enough to run on a phone CPU without a GPU
-or NPU. They give short answers and broad image descriptions. Chatterbox is optional and
-needs much more memory and storage. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
+or NPU. They give short answers and broad image descriptions. Qwen3-TTS is optional and
+downloads separately. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md)
 and the `licenses/` folder for full attributions.
 
 ## Architecture
@@ -234,22 +317,22 @@ and the `licenses/` folder for full attributions.
 ```
 app/src/main/java/com/nixpix/visage/
   MainActivity.kt        Edge-to-edge activity, permissions, gallery + camera launchers
-  model/Models.kt        UI state, modes, expressions, events, settings, weather models
+  model/Models.kt        UI state, modes, expressions (including sleep and camera handoff), settings
   vm/VisageViewModel.kt  The brain: boot, intent routing, generation, TTS, listening, touch
   engine/                JNI bridge + LocalEngine (model asset copy/load/unload/prompts)
   ui/                    Compose UI: FaceCanvas (all animation), ChatPanel, ForecastPanel,
                          SettingsPanel, BootScreen, VisageScreen, Theme, Components
   voice/                 SpeechEngine (TTS) and VoiceRecognizer (SpeechRecognizer)
-                         ChatterboxModelStore (optional verified F32 downloads)
+                         QwenTtsModelStore (optional verified Qwen GGUF pair downloads)
   audio/RobotSounds.kt   Procedural PCM synthesizer for all robotic sound effects
   weather/               Open-Meteo forecast/geocoding, IP location, cache, reply builder
   apps/                  AppMatcher (pure alias/name matching) and AppLauncher
-  util/                  CommandParser (intents, open-app parsing, reply cleanup), ImageUtils
+  util/                  CommandParser, WakeWordMatcher, saved-name parser, ImageUtils
 app/src/main/cpp/
   engine_core.{h,cpp}    llama.cpp + mtmd engine with chat history, cancellation, retries
   jni_bridge.cpp         JNI entry points for NativeEngine.kt
   chatterbox_bridge.cpp  JNI adapter for the isolated codec.cpp TTS runner
-  CMakeLists.txt         Builds libvisage_llm.so and isolated libvisage_chatterbox.so
+  CMakeLists.txt         Builds libvisage_llm.so and isolated neural TTS libraries
 tools/engine_test.cpp    Host-side validation harness for the same engine_core.cpp
 ```
 
@@ -322,14 +405,14 @@ artifact, and attaches it to the GitHub Release when a `v*` tag is pushed.
 - **Small models.** Qwen2.5-0.5B gives short, friendly replies but is not a frontier
   assistant; SmolVLM-500M describes images only in broad strokes. Complex reasoning,
   coding help, precise facts, and fine image details are out of scope.
-- **Internet use.** Forecast lookups and the optional first-time Chatterbox download use
-  the network. Local chat, vision, and Chatterbox synthesis run offline.
+- **Internet use.** Forecast lookups and the optional first-time Qwen3-TTS download use
+  the network. Local chat, vision, and Qwen synthesis run offline.
 - **Speech engines vary.** Voice input and TTS use whatever engines are installed on the
   phone. Some phones lack an offline recognizer or a good offline TTS voice; Visage
   detects this and falls back to typing or shows a clear message.
-- **Storage and RAM.** Chat and vision models are bundled. Chatterbox F32 is an optional
-  3.2 GB download and needs a high-memory device. Speech falls back to Android TTS if
-  Chatterbox cannot load.
+- **Storage and RAM.** Chat and vision models are bundled. Qwen3-TTS is an optional
+  ~1.1 GB download; synthesis can still be demanding for lower-memory devices. Speech
+  falls back to Android TTS if Qwen cannot load.
 - **arm64-v8a only.** 32-bit and x86 devices are not supported.
 - **Debug signing.** The v2.1.0 release APK is signed with a debug key for easy
   sideloading; a future release may require reinstalling if a dedicated release key is
@@ -340,5 +423,5 @@ artifact, and attaches it to the GitHub Release when a `v*` tag is pushed.
 ## License
 
 Visage's source code is released under the [MIT License](LICENSE). Bundled models,
-llama.cpp, codec.cpp, and Chatterbox keep their own licenses — see
+llama.cpp, codec.cpp, and Qwen3-TTS keep their own licenses — see
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) and `licenses/`.

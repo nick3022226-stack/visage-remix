@@ -13,8 +13,8 @@ android {
         applicationId = "com.nixpix.visage"
         minSdk = 28
         targetSdk = 35
-        versionCode = 8
-        versionName = "3.1.2"
+        versionCode = 23
+        versionName = "3.6.0"
 
         ndk {
             abiFilters += listOf("arm64-v8a")

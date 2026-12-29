@@ -38,9 +38,11 @@ class LocalEngine(private val context: Context) {
                 "Never produce harmful, explicit, or hateful content."
 
         const val VISION_PROMPT =
-            "Describe this image in one or two clear, friendly sentences. " +
-                "Mention the most important people, animals, objects, colors, or text you can see. " +
-                "If something is unclear, describe only what you are confident about."
+            "Look carefully at this image. If clearly identifiable edible food is visible, begin with exactly one metadata line: FOOD: <short food name>. " +
+                "If no food is clearly visible, begin with exactly: FOOD: NONE. Never guess the food name. " +
+                "On the next line, for food write DETAIL: <short appetizing visual details such as color, texture, or toppings; do not claim to taste it>. " +
+                "For no food, write DESCRIPTION: followed by one or two clear, friendly sentences about the important people, animals, objects, colors, or text. " +
+                "Do not add any other metadata or repeat the FOOD line."
 
         fun modelDir(context: Context): File = File(context.filesDir, "models")
         fun textModelFile(context: Context): File = File(modelDir(context), TEXT_FILE)
@@ -116,12 +118,12 @@ class LocalEngine(private val context: Context) {
     private fun isValid(file: File, spec: ModelSpec): Boolean = file.exists() && file.isFile && file.length() >= spec.minBytes
 
     /** Loads the text model and primes the conversation. Returns null on success or a diagnostic message. */
-    fun loadText(): String? {
+    fun loadText(systemPrompt: String = SYSTEM_PROMPT): String? {
         if (textLoaded.get()) return null
         NativeEngine.nativeInit(false)
         val err = NativeEngine.nativeLoadText(textModelFile(context).absolutePath, 4096, threadCount())
         if (err.isNotEmpty()) return err
-        val resetErr = NativeEngine.nativeResetChat(SYSTEM_PROMPT)
+        val resetErr = NativeEngine.nativeResetChat(systemPrompt)
         if (resetErr.isNotEmpty()) {
             NativeEngine.nativeUnloadText()
             return resetErr
@@ -130,8 +132,8 @@ class LocalEngine(private val context: Context) {
         return null
     }
 
-    fun resetChat(): String {
-        return NativeEngine.nativeResetChat(SYSTEM_PROMPT)
+    fun resetChat(systemPrompt: String = SYSTEM_PROMPT): String {
+        return NativeEngine.nativeResetChat(systemPrompt)
     }
 
     fun unloadText() {
