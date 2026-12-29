@@ -18,7 +18,7 @@ adds glassy controls, a chat dock, and all the animations described below.*
 ## Download
 
 - **Latest published release (APK):** [Visage v3.6.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/tag/v3.6.0)
-- **Current source and APK:** Visage 3.6.0 (versionCode 23; food-aware vision, mouth-tap feeding, schedule, and sleep features).
+- **Current source on `main`:** Adds spoken phone-shake dizziness when TTS is enabled. This source update is not included in the published APK yet.
 - Direct asset: [`Visage-v3.6.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.0/Visage-v3.6.0-arm64-v8a.apk)
 
 | | |
@@ -87,8 +87,9 @@ machine, so expressions crossfade smoothly instead of snapping.
   warning flashes; the face smoothly returns to its normal expression.
 - **Touch reactions:** see below.
 - **Phone shake:** a deliberate back-and-forth shake (multiple acceleration pulses) brings
-  on brief spiral eyes, a wobbling face, and a dizzy caption. Single jolts and repeated
-  sensor noise are ignored, and a cooldown prevents accidental retriggers.
+  on brief spiral eyes, a wobbling face, and a spoken dizzy caption when TTS is enabled.
+  Single jolts and repeated sensor noise are ignored, and a cooldown prevents accidental
+  retriggers.
 - **Face colors:** choose Blue, Mint, Purple, Pink, or Gold in Settings. The preference
   persists across launches; the censor warning still temporarily overrides the eyes with
   its red-orange alert colors.
