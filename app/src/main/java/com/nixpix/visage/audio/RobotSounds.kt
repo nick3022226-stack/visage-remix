@@ -26,7 +26,7 @@ class RobotSounds(context: Context) {
     private val appContext = context.applicationContext
 
     enum class Sound {
-        UI_TAP, LISTEN_START, LISTEN_STOP, THINK, EUREKA, HIT, EMBARRASSED, PURR,
+        UI_TAP, LISTEN_START, LISTEN_STOP, THINK, EUREKA, HIT, DIZZY, EMBARRASSED, PURR,
         TICKLE, LAUNCH, VISION, WEATHER, ERROR, BOOT, MESSAGE_SENT, CENSOR_BEEP, SLEEP
     }
 
@@ -78,6 +78,13 @@ class RobotSounds(context: Context) {
             noise(0, 55, 0.28f)
             tone(0, 175, 132f, 46f, 0.55f, Wave.SINE)
             tone(25, 210, 440f, 150f, 0.16f, Wave.SQUARE, ringHz = 35f, ringMix = 0.25f)
+        }.toPcm()
+        clips[Sound.DIZZY] = Synth(640).apply {
+            // A descending, wobbling oscillator with a little static for a cartoon robot spin.
+            tone(0, 420, 640f, 260f, 0.22f, Wave.SQUARE, vibratoHz = 10f, vibratoDepth = 38f, ringHz = 20f, ringMix = 0.42f)
+            tone(90, 330, 300f, 560f, 0.16f, Wave.SAW, vibratoHz = 14f, vibratoDepth = 52f, ringHz = 25f, ringMix = 0.55f)
+            tone(245, 250, 800f, 420f, 0.10f, Wave.TRI, vibratoHz = 19f, vibratoDepth = 30f)
+            noise(500, 70, 0.04f)
         }.toPcm()
         clips[Sound.EMBARRASSED] = Synth(640).apply {
             tone(0, 190, 420f, 560f, 0.16f, Wave.SINE, vibratoHz = 6f, vibratoDepth = 14f)

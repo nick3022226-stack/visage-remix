@@ -2626,6 +2626,7 @@ class VisageViewModel(application: Application) : AndroidViewModel(application) 
         if (!booted || _state.value.overlay != Overlay.NONE || _state.value.mode == VisageMode.SLEEPING) return
         triggerReaction(FaceExpression.DIZZY, 2100)
         fireFaceEvent(FaceEventType.DIZZY_SHAKE)
+        playSound(RobotSounds.Sound.DIZZY, 0.9f)
         showTouchReaction("Whoa—I'm dizzy!")
     }
 
