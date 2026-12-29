@@ -17,18 +17,18 @@ adds glassy controls, a chat dock, and all the animations described below.*
 
 ## Download
 
-- **Latest published release (APK):** [Visage v3.6.0 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/tag/v3.6.0)
-- **Current source on `main`:** Adds a robotic dizzy wobble/chirp and spoken reaction to phone shakes. This source update is not included in the published APK yet.
-- Direct asset: [`Visage-v3.6.0-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.0/Visage-v3.6.0-arm64-v8a.apk)
+- **Latest published release (APK):** [Visage v3.6.1 — Releases](https://github.com/nick3022226-stack/visage-remix/releases/tag/v3.6.1)
+- **Current source and APK:** Visage 3.6.1 (versionCode 24; includes the robotic dizzy wobble/chirp and spoken shake reaction).
+- Direct asset: [`Visage-v3.6.1-arm64-v8a.apk`](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.1/Visage-v3.6.1-arm64-v8a.apk)
 
 | | |
 |---|---|
 | Package | `com.nixpix.visage` |
 | Orientation | Landscape (forced when the app opens) |
-| Local source version | 3.6.0 (versionCode 23; release APK available below) |
+| Local source version | 3.6.1 (versionCode 24; release APK available below) |
 | Requirements | Android 9+ (API 28), **arm64-v8a** device; 2 GB free for the bundled app, about 1.1 GB to add Qwen TTS |
-| Latest public APK | v3.6.0; 905 MiB (948,468,829 bytes), including the bundled chat and vision models |
-| Latest public SHA-256 | `c31d7c0608b47d4d98049fc2241d3be2fed68d37acd1052a698ccfd8739e1d2f` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.0/Visage-v3.6.0-arm64-v8a.apk.sha256)); optional Qwen TTS weights download separately |
+| Latest public APK | v3.6.1; 905 MiB (948,468,829 bytes), including the bundled chat and vision models |
+| Latest public SHA-256 | `ff5f29676da9b4b1d2575b86c4cf526bd38500a0814d90f69d7dc2f34eb4e919` ([checksum file](https://github.com/nick3022226-stack/visage-remix/releases/download/v3.6.1/Visage-v3.6.1-arm64-v8a.apk.sha256)); optional Qwen TTS weights download separately |
 
 Install notes:
 
@@ -46,7 +46,7 @@ Install notes:
 5. The release APK is signed with a standard debug key (fine for direct installation).
    Future builds may need an uninstall/reinstall if the signing key changes.
 
-> **Note:** The current release targets Visage 3.6.0 with the `com.nixpix.visage` package.
+> **Note:** The current release targets Visage 3.6.1 with the `com.nixpix.visage` package.
 > It installs alongside the older `com.app.visagecompanion` app and does not share its data.
 
 ## What it does
