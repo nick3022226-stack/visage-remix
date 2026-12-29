@@ -1,4 +1,4 @@
-# Visage — Remastered Local AI Companion
+# Visage — REDONE Local AI Companion
 
 Visage is an Android companion that lives entirely on your phone: a pure-black face with
 two glowing blue eyes, a blue D-shaped bowl mouth, and a small coral microphone button.
